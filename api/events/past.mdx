@@ -1,10 +1,10 @@
 ---
-title: "List Past Events — NACOS OAU API Reference"
+title: "List Past NACOS OAU Events — API Reference Guide"
 sidebarTitle: "Past Events"
 description: "Retrieve a paginated list of past NACOS OAU events, sorted by start date descending (most recent first). No authentication required."
 ---
 
-The **List Past Events** endpoint returns a paginated collection of events whose end date has already passed. Results are ordered by `startDate` descending so the most recent past events appear first. This endpoint is suitable for building an event archive, a "recap" gallery, or a historical timeline of NACOS OAU activities.
+The **List Past Events** endpoint returns a paginated collection of events whose end date has already passed. Results are ordered by `startsAt` descending so the most recent past events appear first. This endpoint is suitable for building an event archive, a "recap" gallery, or a historical timeline of NACOS OAU activities.
 
 ## `GET /v1/events/past`
 
@@ -63,7 +63,7 @@ async function getPastEvents(page = 1, pageSize = 20) {
 
   <Expandable title="data">
     <ResponseField name="items" type="EventPublic[]" required>
-      Array of past event objects for the current page, ordered by `startDate` descending.
+      Array of past event objects for the current page, ordered by `startsAt` descending.
 
       <Expandable title="EventPublic">
         <ResponseField name="id" type="string" required>
@@ -79,35 +79,35 @@ async function getPastEvents(page = 1, pageSize = 20) {
         </ResponseField>
 
         <ResponseField name="description" type="string" required>
-          Full description of the event, which may contain HTML or Markdown.
+          Full description of the event. May contain HTML or Markdown.
+        </ResponseField>
+
+        <ResponseField name="mode" type="string" required>
+          How the event was delivered. One of `"ONLINE"`, `"PHYSICAL"`, or `"HYBRID"`.
         </ResponseField>
 
         <ResponseField name="location" type="string" required>
           Venue or location string for the event.
         </ResponseField>
 
-        <ResponseField name="startDate" type="string" required>
-          ISO 8601 UTC datetime of when the event began.
-        </ResponseField>
-
-        <ResponseField name="endDate" type="string" required>
-          ISO 8601 UTC datetime of when the event ended.
-        </ResponseField>
-
-        <ResponseField name="coverImage" type="string | null" required>
-          Absolute URL of the event's cover image, or `null` if none is set.
+        <ResponseField name="coverKey" type="string | null" required>
+          Storage key or URL for the event's cover image, or `null` if none is set.
         </ResponseField>
 
         <ResponseField name="capacity" type="number | null" required>
           Maximum attendee capacity at the time of the event, or `null` if there was no limit.
         </ResponseField>
 
-        <ResponseField name="isFree" type="boolean" required>
-          `true` if the event was free to attend.
+        <ResponseField name="startsAt" type="string" required>
+          ISO 8601 UTC datetime of when the event began.
         </ResponseField>
 
-        <ResponseField name="viewerRegistered" type="boolean" required>
-          Always `false` for past events, regardless of whether a Bearer token is provided.
+        <ResponseField name="endsAt" type="string" required>
+          ISO 8601 UTC datetime of when the event ended.
+        </ResponseField>
+
+        <ResponseField name="joinUrl" type="string | null" required>
+          Always `null` for past events in public listing responses.
         </ResponseField>
       </Expandable>
     </ResponseField>
@@ -141,26 +141,26 @@ async function getPastEvents(page = 1, pageSize = 20) {
         "title": "NACOS Annual General Meeting 2024",
         "slug": "nacos-annual-general-meeting-2024",
         "description": "<p>The 2024 AGM where the new executive council was inaugurated and the year's projects were reviewed.</p>",
+        "mode": "PHYSICAL",
         "location": "New Auditorium, Faculty of Technology, OAU Ile-Ife",
-        "startDate": "2024-11-15T10:00:00Z",
-        "endDate": "2024-11-15T14:00:00Z",
-        "coverImage": "https://cdn.nacosoau.org/images/agm-2024.jpg",
+        "coverKey": "covers/agm-2024.jpg",
         "capacity": 300,
-        "isFree": true,
-        "viewerRegistered": false
+        "startsAt": "2024-11-15T10:00:00Z",
+        "endsAt": "2024-11-15T14:00:00Z",
+        "joinUrl": null
       },
       {
         "id": "event_01hy3x8w7vut6s",
         "title": "Hackathon 2024 — Build for Impact",
         "slug": "hackathon-2024-build-for-impact",
         "description": "<p>A 24-hour hackathon challenging students to build solutions for local community problems.</p>",
+        "mode": "PHYSICAL",
         "location": "NACOS Lab, Faculty of Technology, OAU Ile-Ife",
-        "startDate": "2024-09-28T08:00:00Z",
-        "endDate": "2024-09-29T08:00:00Z",
-        "coverImage": "https://cdn.nacosoau.org/images/hackathon-2024.jpg",
+        "coverKey": "covers/hackathon-2024.jpg",
         "capacity": 80,
-        "isFree": true,
-        "viewerRegistered": false
+        "startsAt": "2024-09-28T08:00:00Z",
+        "endsAt": "2024-09-29T08:00:00Z",
+        "joinUrl": null
       }
     ],
     "total": 23,
@@ -174,10 +174,10 @@ async function getPastEvents(page = 1, pageSize = 20) {
 
 ### Notable Error Cases
 
-| HTTP Status | `code`              | Cause                                                                               |
-| ----------- | ------------------- | ----------------------------------------------------------------------------------- |
-| `400`       | `VALIDATION_ERROR`  | `page` or `pageSize` is not a positive integer, or `pageSize` exceeds `100`.        |
-| `500`       | `INTERNAL_ERROR`    | Unexpected server error. Retry with exponential back-off.                           |
+| HTTP Status | `code`        | Cause                                                                                |
+| ----------- | ------------- | ------------------------------------------------------------------------------------ |
+| `422`       | `VALIDATION`  | `page` or `pageSize` is not a positive integer, or `pageSize` exceeds `100`.         |
+| `500`       | `INTERNAL`    | Unexpected server error. Retry with exponential back-off.                            |
 
 <Tip>
   To build a "load more" style archive, track the current page in component state and append `items` to your list on each fetch, stopping when `page * pageSize >= total`.

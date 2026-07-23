@@ -10,21 +10,29 @@ The NACOS OAU Announcements API provides a lightweight way to surface official c
 
 ## Listing all announcements
 
-`GET /v1/announcements` returns a paginated list of all announcements, ordered from newest to oldest. Use the `page` and `pageSize` query parameters to page through the results.
+`GET /v1/announcements` returns a paginated list of all published announcements, ordered from newest to oldest. Use the `page` and `pageSize` query parameters to page through the results. You can also filter by `kind` or `category`.
 
 <ParamField query="page" type="number" default="1">
   The page number to fetch (1-indexed).
 </ParamField>
 
-<ParamField query="pageSize" type="number" default="10">
-  Number of announcements to return per page.
+<ParamField query="pageSize" type="number" default="20">
+  Number of announcements to return per page (max 100).
+</ParamField>
+
+<ParamField query="kind" type="string">
+  Filter by announcement kind. One of `FACULTY_NEWS` or `NACOS_ANNOUNCEMENT`.
+</ParamField>
+
+<ParamField query="category" type="string">
+  Filter by category label (up to 80 characters).
 </ParamField>
 
 <CodeGroup>
 ```typescript List announcements
 const BASE_URL = "https://api.nacosau.com.ng"; // replace with actual base URL
 
-async function getAnnouncements(page = 1, pageSize = 10) {
+async function getAnnouncements(page = 1, pageSize = 20) {
   const url = new URL(`${BASE_URL}/v1/announcements`);
   url.searchParams.set("page", String(page));
   url.searchParams.set("pageSize", String(pageSize));
@@ -35,13 +43,13 @@ async function getAnnouncements(page = 1, pageSize = 10) {
     throw new Error(`Failed to fetch announcements: ${res.status}`);
   }
 
-  return res.json(); // Paginated<Announcement>
+  return res.json(); // { items: Announcement[], total, page, pageSize }
 }
 
 // Usage
-const { data: announcements, meta } = await getAnnouncements(1, 10);
+const { items: announcements, total, page } = await getAnnouncements(1, 20);
 
-console.log(`${meta.total} announcements total — page ${meta.page} of ${meta.totalPages}`);
+console.log(`${total} announcements total — page ${page}`);
 announcements.forEach((item) => {
   console.log(`[${item.id}] ${item.title}`);
 });
@@ -52,67 +60,68 @@ announcements.forEach((item) => {
 
 ```json
 {
-  "data": [
+  "items": [
     {
       "id": "ann_001",
       "title": "End-of-Semester General Meeting",
-      "body": "All NACOS members are invited to the end-of-semester general meeting scheduled for Friday, 20 December 2024 at 10:00 AM in the CS Department Seminar Room.",
-      "isPinned": false,
-      "createdAt": "2024-12-10T08:00:00.000Z"
+      "bodyHtml": "<p>All NACOS members are invited to the end-of-semester general meeting scheduled for Friday, 20 December 2024 at 10:00 AM in the CS Department Seminar Room.</p>",
+      "kind": "NACOS_ANNOUNCEMENT",
+      "category": null,
+      "pinned": false,
+      "publishedAt": "2024-12-10T08:00:00.000Z",
+      "createdAt": "2024-12-09T15:30:00.000Z"
     },
     {
       "id": "ann_002",
       "title": "Important: Dues Payment Deadline Extended",
-      "body": "The deadline for payment of annual dues has been extended to 31 December 2024. Members are advised to pay promptly to maintain good standing.",
-      "isPinned": true,
-      "createdAt": "2024-12-05T12:00:00.000Z"
+      "bodyHtml": "<p>The deadline for payment of annual dues has been extended to 31 December 2024. Members are advised to pay promptly to maintain good standing.</p>",
+      "kind": "NACOS_ANNOUNCEMENT",
+      "category": null,
+      "pinned": true,
+      "publishedAt": "2024-12-05T12:00:00.000Z",
+      "createdAt": "2024-12-05T11:00:00.000Z"
     }
   ],
-  "meta": {
-    "page": 1,
-    "pageSize": 10,
-    "total": 24,
-    "totalPages": 3
-  }
+  "total": 24,
+  "page": 1,
+  "pageSize": 20
 }
 ```
 
 <Tip>
-  Build an infinite-scroll or "Load more" pattern by incrementing `page` on demand and appending new items to your existing list. Check `meta.page < meta.totalPages` before showing the load-more button.
+  Build an infinite-scroll or "Load more" pattern by incrementing `page` on demand and appending new items to your existing list. Stop showing the load-more button once the number of items fetched equals `total`.
 </Tip>
 
 ---
 
-## Pinned announcement
+## Pinned announcements
 
-`GET /v1/announcements/pinned` returns the current pinned announcement — the one item administrators have flagged as the most important active notice. This is ideal for a homepage alert bar, a sticky banner, or a notification badge in your navigation.
+`GET /v1/announcements/pinned` returns all currently pinned announcements — the items administrators have flagged as the most important active notices. The response is an array; most setups will have one pinned item at a time, but the endpoint supports multiple. This is ideal for a homepage alert bar, a sticky banner, or a notification badge in your navigation.
 
 <Note>
-  If no announcement is currently pinned, the API may return `null` or an empty response. Always guard against this in your UI so the banner simply doesn't render rather than showing a broken component.
+  If no announcement is currently pinned, the API returns an empty array. Always guard against this in your UI so the banner simply doesn't render rather than showing a broken component.
 </Note>
 
 <CodeGroup>
-```typescript Fetch pinned announcement
-async function getPinnedAnnouncement() {
+```typescript Fetch pinned announcements
+async function getPinnedAnnouncements() {
   const res = await fetch(`${BASE_URL}/v1/announcements/pinned`);
 
   if (!res.ok) {
-    throw new Error(`Failed to fetch pinned announcement: ${res.status}`);
+    throw new Error(`Failed to fetch pinned announcements: ${res.status}`);
   }
 
-  const data = await res.json();
-
-  // The API may return null or an empty object when nothing is pinned
-  return data ?? null;
+  return res.json() as Promise<Announcement[]>;
 }
 
 // Usage — render a banner only when something is pinned
-const pinned = await getPinnedAnnouncement();
+const pinned = await getPinnedAnnouncements();
+const top = pinned[0] ?? null;
 
-if (pinned) {
+if (top) {
   renderBanner({
-    title: pinned.title,
-    body: pinned.body,
+    title: top.title,
+    bodyHtml: top.bodyHtml,
   });
 } else {
   hideBanner();
@@ -131,8 +140,11 @@ import { useEffect, useState } from "react";
 type Announcement = {
   id: string;
   title: string;
-  body: string;
-  isPinned: boolean;
+  bodyHtml: string;
+  kind: "FACULTY_NEWS" | "NACOS_ANNOUNCEMENT";
+  category: string | null;
+  pinned: boolean;
+  publishedAt: string;
   createdAt: string;
 };
 
@@ -141,8 +153,8 @@ export function AnnouncementBanner() {
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    getPinnedAnnouncement()
-      .then(setPinned)
+    getPinnedAnnouncements()
+      .then((items) => setPinned(items[0] ?? null))
       .catch(console.error);
   }, []);
 
@@ -151,7 +163,7 @@ export function AnnouncementBanner() {
   return (
     <div role="alert" className="announcement-banner">
       <strong>{pinned.title}</strong>
-      <p>{pinned.body}</p>
+      <div dangerouslySetInnerHTML={{ __html: pinned.bodyHtml }} />
       <button onClick={() => setDismissed(true)} aria-label="Dismiss">
         ✕
       </button>
@@ -196,8 +208,9 @@ const announcement = await getAnnouncementById("ann_001");
 
 if (announcement) {
   console.log(announcement.title);
-  console.log(announcement.body);
-  console.log("Posted:", new Date(announcement.createdAt).toLocaleDateString("en-NG"));
+  console.log("Posted:", new Date(announcement.publishedAt).toLocaleDateString("en-NG"));
+  // Render the HTML body safely in your framework of choice
+  document.querySelector("#body").innerHTML = announcement.bodyHtml;
 } else {
   console.log("Announcement not found.");
 }
@@ -218,7 +231,7 @@ Here's how the three endpoints fit into a typical frontend:
 | `GET /v1/announcements` | Dedicated `/announcements` page, sidebar news feed, paginated archive |
 | `GET /v1/announcements/:id` | Individual announcement detail page, deep-link target from notifications |
 
-A clean pattern is to fetch the pinned announcement on every page load (it's a cheap request) and fetch the full list only when the user navigates to the announcements section of your app.
+A clean pattern is to fetch the pinned announcements on every page load (it's a cheap request) and fetch the full list only when the user navigates to the announcements section of your app.
 
 </Expandable>
 
@@ -226,20 +239,20 @@ A clean pattern is to fetch the pinned announcement on every page load (it's a c
 ```typescript Parallel fetch on page load
 async function loadAnnouncementsPage() {
   // Fetch the pinned banner and the first page of the list at the same time
-  const [pinned, list] = await Promise.all([
-    getPinnedAnnouncement(),
-    getAnnouncements(1, 10),
+  const [pinnedItems, list] = await Promise.all([
+    getPinnedAnnouncements(),
+    getAnnouncements(1, 20),
   ]);
 
   return {
-    pinnedBanner: pinned,
-    announcements: list.data,
-    meta: list.meta,
+    pinnedBanner: pinnedItems[0] ?? null,
+    announcements: list.items,
+    total: list.total,
   };
 }
 
 // Usage
-const { pinnedBanner, announcements, meta } = await loadAnnouncementsPage();
+const { pinnedBanner, announcements, total } = await loadAnnouncementsPage();
 ```
 </CodeGroup>
 

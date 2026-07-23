@@ -1,16 +1,16 @@
 ---
 title: "Notifications — List, Read, and Dismiss Notifications"
 sidebarTitle: "Notifications"
-description: "Fetch paginated in-app notifications, mark a single notification as read, or bulk-dismiss all unread notifications with a single request."
+description: "Fetch recent in-app notifications, mark a single notification as read, or bulk-mark all unread notifications at once with a single request."
 ---
 
-The notifications endpoints give users visibility into activity relevant to their account — blog status changes, announcements, and other system events. Notifications are delivered in reverse chronological order. The `unreadNotifications` count on `GET /v1/me` tells you how many unread notifications exist; use these endpoints to display and acknowledge them. Three operations are available: list all notifications (paginated), mark one as read, or mark all as read at once.
+The notifications endpoints give users visibility into activity relevant to their account — blog status changes, announcements, and other system events. Notifications are delivered in reverse chronological order. The `unreadNotifications` count on `GET /v1/me` tells you how many unread notifications exist; use these endpoints to display and acknowledge them. Three operations are available: list recent notifications, mark one as read, or mark all as read at once.
 
 ---
 
 ## `GET /v1/me/notifications` — List Notifications
 
-Fetches a paginated list of notifications for the authenticated user, ordered newest-first.
+Fetches the recent notifications for the authenticated user, ordered newest-first.
 
 ### Authorization
 
@@ -18,24 +18,15 @@ Fetches a paginated list of notifications for the authenticated user, ordered ne
 Authorization: Bearer <nacos_jwt>
 ```
 
-### Query Parameters
+### Request Parameters
 
-<ParamField query="page" type="number">
-  The page number to retrieve. Defaults to `1`. Must be a positive integer.
-</ParamField>
-
-<ParamField query="pageSize" type="number">
-  Number of notifications per page. Defaults to `20`. Maximum allowed value is `100`.
-</ParamField>
+This endpoint takes no query parameters and no request body.
 
 ### Request Example
 
 ```typescript
-const page = 1;
-const pageSize = 20;
-
 const response = await fetch(
-  `https://api.nacos.oau.edu.ng/v1/me/notifications?page=${page}&pageSize=${pageSize}`,
+  "https://api.nacos.oau.edu.ng/v1/me/notifications",
   {
     method: "GET",
     headers: {
@@ -49,8 +40,8 @@ const result = await response.json();
 if (!result.ok) {
   console.error(`[${result.code}] ${result.message}`);
 } else {
-  const { items, total, page, pageSize, totalPages } = result.data;
-  console.log(`Showing ${items.length} of ${total} notifications`);
+  const notifications = result.data;
+  console.log(`Fetched ${notifications.length} notifications`);
 }
 ```
 
@@ -64,54 +55,36 @@ if (!result.ok) {
   Unique identifier for this request.
 </ResponseField>
 
-<ResponseField name="data" type="object">
-  Paginated notification result.
+<ResponseField name="data" type="array">
+  Array of notification objects, ordered newest-first.
 
-  <Expandable title="data fields">
-    <ResponseField name="items" type="array">
-      Array of notification objects for the current page.
-
-      <Expandable title="notification object">
-        <ResponseField name="id" type="string">
-          Unique notification ID.
-        </ResponseField>
-
-        <ResponseField name="type" type="string">
-          A machine-readable string identifying the kind of notification, e.g. `"BLOG_APPROVED"`, `"BLOG_REJECTED"`, `"ANNOUNCEMENT"`.
-        </ResponseField>
-
-        <ResponseField name="message" type="string">
-          A human-readable description of the notification, suitable for display directly in the UI.
-        </ResponseField>
-
-        <ResponseField name="read" type="boolean">
-          `false` if the user has not yet acknowledged this notification.
-        </ResponseField>
-
-        <ResponseField name="createdAt" type="string">
-          ISO 8601 UTC timestamp of when the notification was created, e.g. `"2026-05-28T12:00:00.000Z"`.
-        </ResponseField>
-
-        <ResponseField name="relatedId" type="string">
-          Optional ID of the resource this notification relates to (e.g. a blog post ID). May be absent if the notification has no linked resource.
-        </ResponseField>
-      </Expandable>
+  <Expandable title="notification object">
+    <ResponseField name="id" type="string">
+      Unique notification ID.
     </ResponseField>
 
-    <ResponseField name="total" type="number">
-      Total count of all notifications for this user across all pages.
+    <ResponseField name="kind" type="string">
+      A machine-readable string identifying the category of notification, e.g. `"BLOG_STATE_CHANGE"`, `"ANNOUNCEMENT"`.
     </ResponseField>
 
-    <ResponseField name="page" type="number">
-      The current page number returned.
+    <ResponseField name="title" type="string">
+      A short, human-readable heading for the notification, suitable for display as the primary line in a notification list.
     </ResponseField>
 
-    <ResponseField name="pageSize" type="number">
-      The number of items per page used for this response.
+    <ResponseField name="body" type="string | null">
+      Optional supplementary detail text, or `null` if not set.
     </ResponseField>
 
-    <ResponseField name="totalPages" type="number">
-      Total number of available pages given the current `pageSize`.
+    <ResponseField name="link" type="string | null">
+      Optional path or URL to the resource this notification relates to (e.g. `/blogs/getting-started-with-react`). `null` if there is no linked resource.
+    </ResponseField>
+
+    <ResponseField name="readAt" type="string | null">
+      ISO 8601 UTC timestamp of when the notification was read, or `null` if it has not yet been read.
+    </ResponseField>
+
+    <ResponseField name="createdAt" type="string">
+      ISO 8601 UTC timestamp of when the notification was created, e.g. `"2026-05-28T12:00:00.000Z"`.
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -122,29 +95,26 @@ if (!result.ok) {
 {
   "ok": true,
   "requestId": "req_01hwz7c5rfnjn8t1v6g2h0i4cx",
-  "data": {
-    "items": [
-      {
-        "id": "notif_01hwz7c5rfnjn8t1v6g2h0i4cx",
-        "type": "BLOG_APPROVED",
-        "message": "Your blog post \"Getting Started with React\" has been approved and is now published.",
-        "read": false,
-        "createdAt": "2026-05-28T09:15:00.000Z",
-        "relatedId": "blog_01hwz2a1mbeki3o6p1b7c5d9er"
-      },
-      {
-        "id": "notif_01hwz6b4qzeim7s0u5f1g9h3bw",
-        "type": "ANNOUNCEMENT",
-        "message": "NACOS General Meeting scheduled for June 5th, 2026 at 4:00 PM.",
-        "read": true,
-        "createdAt": "2026-05-26T14:00:00.000Z"
-      }
-    ],
-    "total": 12,
-    "page": 1,
-    "pageSize": 20,
-    "totalPages": 1
-  }
+  "data": [
+    {
+      "id": "notif_01hwz7c5rfnjn8t1v6g2h0i4cx",
+      "kind": "BLOG_STATE_CHANGE",
+      "title": "Your post is live",
+      "body": null,
+      "link": "/blogs/getting-started-with-react",
+      "readAt": null,
+      "createdAt": "2026-05-28T09:15:00.000Z"
+    },
+    {
+      "id": "notif_01hwz6b4qzeim7s0u5f1g9h3bw",
+      "kind": "ANNOUNCEMENT",
+      "title": "NACOS General Meeting — June 5th at 4:00 PM",
+      "body": "All members are required to attend.",
+      "link": null,
+      "readAt": "2026-05-27T08:00:00.000Z",
+      "createdAt": "2026-05-26T14:00:00.000Z"
+    }
+  ]
 }
 ```
 
@@ -177,17 +147,46 @@ const response = await fetch(
   }
 );
 
-if (response.status === 204) {
-  console.log("All notifications marked as read.");
-} else {
-  const result = await response.json();
+const result = await response.json();
+
+if (!result.ok) {
   console.error(`[${result.code}] ${result.message}`);
+} else {
+  console.log(`Marked ${result.data.updated} notifications as read.`);
 }
 ```
 
-### Response
+### Response Fields
 
-Returns **`204 No Content`** with an empty body on success. No JSON envelope is returned.
+Returns a `200 OK` JSON response confirming how many notifications were updated.
+
+<ResponseField name="ok" type="boolean">
+  Always `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  Unique identifier for this request.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="data fields">
+    <ResponseField name="updated" type="number">
+      The number of notifications that were marked as read by this operation.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hwz8c5rfnjn8t1v6g2h0i4dd",
+  "data": {
+    "updated": 5
+  }
+}
+```
 
 ---
 
@@ -246,31 +245,35 @@ if (!result.ok) {
 </ResponseField>
 
 <ResponseField name="data" type="object">
-  The updated notification object.
+  The updated notification object. Same shape as items in the list response, with `readAt` now set to the current timestamp.
 
   <Expandable title="data fields">
     <ResponseField name="id" type="string">
       Unique notification ID.
     </ResponseField>
 
-    <ResponseField name="type" type="string">
-      Machine-readable notification type.
+    <ResponseField name="kind" type="string">
+      Machine-readable notification category.
     </ResponseField>
 
-    <ResponseField name="message" type="string">
-      Human-readable notification message.
+    <ResponseField name="title" type="string">
+      Human-readable notification heading.
     </ResponseField>
 
-    <ResponseField name="read" type="boolean">
-      `true` after this operation.
+    <ResponseField name="body" type="string | null">
+      Optional supplementary detail text.
+    </ResponseField>
+
+    <ResponseField name="link" type="string | null">
+      Optional path or URL to the related resource.
+    </ResponseField>
+
+    <ResponseField name="readAt" type="string | null">
+      ISO 8601 UTC timestamp set to when this operation completed.
     </ResponseField>
 
     <ResponseField name="createdAt" type="string">
       ISO 8601 UTC timestamp when the notification was created.
-    </ResponseField>
-
-    <ResponseField name="relatedId" type="string">
-      Optional ID of the related resource.
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -283,11 +286,12 @@ if (!result.ok) {
   "requestId": "req_01hwz8d6sgokkbu2w7h3i1j5dy",
   "data": {
     "id": "notif_01hwz7c5rfnjn8t1v6g2h0i4cx",
-    "type": "BLOG_APPROVED",
-    "message": "Your blog post \"Getting Started with React\" has been approved and is now published.",
-    "read": true,
-    "createdAt": "2026-05-28T09:15:00.000Z",
-    "relatedId": "blog_01hwz2a1mbeki3o6p1b7c5d9er"
+    "kind": "BLOG_STATE_CHANGE",
+    "title": "Your post is live",
+    "body": null,
+    "link": "/blogs/getting-started-with-react",
+    "readAt": "2026-05-28T13:00:00.000Z",
+    "createdAt": "2026-05-28T09:15:00.000Z"
   }
 }
 ```

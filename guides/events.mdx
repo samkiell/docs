@@ -10,7 +10,7 @@ The NACOS OAU Events API lets you surface the association's calendar in any fron
 
 ## Upcoming events
 
-`GET /v1/events/upcoming` returns every event whose `startDate` is on or after the current server time. The response is **not paginated** — you get the full list in one request, ordered by start date ascending.
+`GET /v1/events/upcoming` returns every event whose `startsAt` is on or after the current server time. The response is **not paginated** — you get the full list in one request, ordered by start date ascending.
 
 <CodeGroup>
 ```typescript Fetch upcoming events
@@ -29,7 +29,7 @@ async function getUpcomingEvents() {
 // Usage
 const events = await getUpcomingEvents();
 events.forEach((event) => {
-  const start = new Date(event.startDate).toLocaleDateString("en-NG", {
+  const start = new Date(event.startsAt).toLocaleDateString("en-NG", {
     weekday: "long",
     year: "numeric",
     month: "long",
@@ -49,26 +49,26 @@ events.forEach((event) => {
     "title": "NACOS Tech Summit 2025",
     "slug": "nacos-tech-summit-2025",
     "description": "A full-day summit featuring talks, workshops, and networking sessions for OAU computing students.",
+    "mode": "PHYSICAL",
     "location": "Oduduwa Hall, OAU Ile-Ife",
-    "startDate": "2025-03-15T09:00:00.000Z",
-    "endDate": "2025-03-15T17:00:00.000Z",
-    "coverImage": "https://cdn.nacosau.com.ng/events/tech-summit-2025.jpg",
+    "startsAt": "2025-03-15T09:00:00.000Z",
+    "endsAt": "2025-03-15T17:00:00.000Z",
+    "coverKey": "events/tech-summit-2025.jpg",
     "capacity": 300,
-    "isFree": true,
-    "viewerRegistered": false
+    "joinUrl": null
   },
   {
     "id": "evt_002",
     "title": "Hackathon: Build for Impact",
     "slug": "hackathon-build-for-impact",
     "description": "48-hour hackathon open to all OAU students. Form a team and build a solution to a real campus problem.",
+    "mode": "PHYSICAL",
     "location": "CS Department Lab, OAU",
-    "startDate": "2025-04-05T08:00:00.000Z",
-    "endDate": "2025-04-07T08:00:00.000Z",
-    "coverImage": "https://cdn.nacosau.com.ng/events/hackathon-2025.jpg",
+    "startsAt": "2025-04-05T08:00:00.000Z",
+    "endsAt": "2025-04-07T08:00:00.000Z",
+    "coverKey": "events/hackathon-2025.jpg",
     "capacity": 120,
-    "isFree": false,
-    "viewerRegistered": false
+    "joinUrl": null
   }
 ]
 ```
@@ -81,19 +81,19 @@ events.forEach((event) => {
 
 ## Past events (paginated)
 
-`GET /v1/events/past` returns events whose `endDate` is before now, in reverse chronological order (most recent first). The list is paginated.
+`GET /v1/events/past` returns events whose `endsAt` is before now, in reverse chronological order (most recent first). The list is paginated.
 
 <ParamField query="page" type="number" default="1">
   The page number to fetch (1-indexed).
 </ParamField>
 
-<ParamField query="pageSize" type="number" default="10">
+<ParamField query="pageSize" type="number" default="20">
   Number of events per page.
 </ParamField>
 
 <CodeGroup>
 ```typescript Fetch past events
-async function getPastEvents(page = 1, pageSize = 10) {
+async function getPastEvents(page = 1, pageSize = 20) {
   const url = new URL(`${BASE_URL}/v1/events/past`);
   url.searchParams.set("page", String(page));
   url.searchParams.set("pageSize", String(pageSize));
@@ -104,12 +104,12 @@ async function getPastEvents(page = 1, pageSize = 10) {
     throw new Error(`Failed to fetch past events: ${res.status}`);
   }
 
-  return res.json(); // Paginated<EventPublic>
+  return res.json(); // { items: EventPublic[], total, page, pageSize }
 }
 
 // Load page 2
-const { data: pastEvents, meta } = await getPastEvents(2, 10);
-console.log(`Showing ${pastEvents.length} of ${meta.total} past events`);
+const { items: pastEvents, total } = await getPastEvents(2, 20);
+console.log(`Showing ${pastEvents.length} of ${total} past events`);
 ```
 </CodeGroup>
 
@@ -117,10 +117,10 @@ console.log(`Showing ${pastEvents.length} of ${meta.total} past events`);
 
 ## Event detail
 
-`GET /v1/events/:slug` returns the full details for a single event, including the `viewerRegistered` field that tells you whether the currently authenticated user has already registered.
+`GET /v1/events/:slug` returns the full details for a single event. If you pass a Bearer token for a logged-in user, the `joinUrl` field will be populated when that user has registered — making it easy to show a "Join" link without a separate API call.
 
 <Note>
-  If you have a logged-in user, always pass their Bearer token on this request — even though auth is not required. The `viewerRegistered` field will be `false` for unauthenticated requests regardless of whether the user is actually registered.
+  Auth is optional on this endpoint. Pass the Bearer token when you have one so that registered users immediately see their `joinUrl`. Unauthenticated requests always return `joinUrl: null`.
 </Note>
 
 <CodeGroup>
@@ -144,7 +144,9 @@ const event = await getEventBySlug("nacos-tech-summit-2025", token ?? undefined)
 
 if (event) {
   console.log(event.title);
-  console.log("Already registered?", event.viewerRegistered);
+  if (event.joinUrl) {
+    console.log("Join link:", event.joinUrl);
+  }
 }
 ```
 </CodeGroup>
@@ -167,51 +169,67 @@ if (event) {
   Full description of the event. May contain Markdown.
 </ResponseField>
 
+<ResponseField name="mode" type="string">
+  Event format. One of `ONLINE`, `PHYSICAL`, or `HYBRID`.
+</ResponseField>
+
 <ResponseField name="location" type="string">
   Physical or virtual location of the event.
 </ResponseField>
 
-<ResponseField name="startDate" type="string">
+<ResponseField name="startsAt" type="string">
   ISO 8601 datetime string for when the event begins.
 </ResponseField>
 
-<ResponseField name="endDate" type="string">
+<ResponseField name="endsAt" type="string">
   ISO 8601 datetime string for when the event ends.
 </ResponseField>
 
-<ResponseField name="coverImage" type="string | null">
-  URL of the event's cover image, or `null` if not set.
+<ResponseField name="coverKey" type="string | null">
+  Storage key for the event's cover image, or `null` if not set.
 </ResponseField>
 
 <ResponseField name="capacity" type="number | null">
   Maximum number of registrations allowed, or `null` for unlimited.
 </ResponseField>
 
-<ResponseField name="isFree" type="boolean">
-  `true` if no payment is required to attend.
-</ResponseField>
-
-<ResponseField name="viewerRegistered" type="boolean">
-  `true` if the authenticated user has registered. Always `false` for unauthenticated requests.
+<ResponseField name="joinUrl" type="string | null">
+  A link to join the event (e.g. a video call URL). Only populated when the authenticated caller has a confirmed registration. Always `null` for unauthenticated requests.
 </ResponseField>
 
 ---
 
 ## Registering for an event
 
-`POST /v1/events/:id/register` enrolls the current user for an event. This endpoint requires a valid Bearer token. Note that the path takes the event **ID** (not the slug) — you'll have it from the event detail response.
+`POST /v1/events/:id/register` enrolls a user for an event. Note that the path takes the event **ID** (not the slug) — you'll have it from the event detail response.
+
+Authentication is optional. If you pass a Bearer token, the server uses the authenticated user's email and links the registration to their account. Unauthenticated users can still register by providing their details in the request body.
 
 <Warning>
   This endpoint is rate-limited to **3 requests per minute per IP address**. If the limit is exceeded, the API returns `429 Too Many Requests`. Do not retry automatically — show the user an error message and let them try again manually.
 </Warning>
 
+### Request body
+
+<ParamField body="email" type="string" required>
+  The registrant's email address. When a Bearer token is present, the server uses the authenticated user's email instead of this value.
+</ParamField>
+
+<ParamField body="fullName" type="string" required>
+  The registrant's full name (2–120 characters).
+</ParamField>
+
+<ParamField body="matricNumber" type="string">
+  Optional matric number for OAU student verification (up to 20 characters).
+</ParamField>
+
 ### Full registration flow
 
-The example below shows a complete, defensive registration flow: fetch the event detail first to check `viewerRegistered`, then call the register endpoint, and finally update your UI.
+The example below shows a complete, defensive registration flow: fetch the event detail first to get the ID and check `joinUrl`, then call the register endpoint, and finally update your UI.
 
 <CodeGroup>
 ```typescript Full registration flow
-async function registerForEvent(token: string, eventSlug: string) {
+async function registerForEvent(eventSlug: string, token?: string) {
   // Step 1 — fetch event detail to get the id and check current state
   const event = await getEventBySlug(eventSlug, token);
 
@@ -219,7 +237,8 @@ async function registerForEvent(token: string, eventSlug: string) {
     throw new Error("Event not found.");
   }
 
-  if (event.viewerRegistered) {
+  if (event.joinUrl) {
+    // joinUrl is only populated for authenticated users who are already registered
     console.log("You are already registered for this event.");
     return { alreadyRegistered: true, event };
   }
@@ -230,9 +249,18 @@ async function registerForEvent(token: string, eventSlug: string) {
   }
 
   // Step 2 — call the register endpoint
+  const headers: HeadersInit = { "Content-Type": "application/json" };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
   const res = await fetch(`${BASE_URL}/v1/events/${event.id}/register`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
+    headers,
+    body: JSON.stringify({
+      email: "attendee@example.com", // ignored when token is present
+      fullName: "Tunde Okafor",
+    }),
   });
 
   if (res.status === 429) {
@@ -258,7 +286,7 @@ async function registerForEvent(token: string, eventSlug: string) {
 
 // Usage
 try {
-  const result = await registerForEvent(token, "nacos-tech-summit-2025");
+  const result = await registerForEvent("nacos-tech-summit-2025", token ?? undefined);
 
   if (result.alreadyRegistered) {
     showBanner("You're already on the list!");
@@ -272,7 +300,7 @@ try {
 </CodeGroup>
 
 <Tip>
-  After a successful registration, re-fetch the event detail (or optimistically update your local state by setting `viewerRegistered: true`) so your Register button immediately reflects the new state without requiring a page refresh.
+  After a successful registration, re-fetch the event detail with the user's token (or optimistically set `joinUrl` from the confirmation response) so your Register button immediately reflects the new state without requiring a page refresh.
 </Tip>
 
 ---
@@ -284,9 +312,9 @@ Every date field in the Events API is an ISO 8601 string (e.g. `"2025-03-15T09:0
 <CodeGroup>
 ```typescript Date formatting helpers
 // Format a date range for display, e.g. "March 15, 2025, 9:00 AM – 5:00 PM"
-function formatEventDateRange(startDate: string, endDate: string): string {
-  const start = new Date(startDate);
-  const end = new Date(endDate);
+function formatEventDateRange(startsAt: string, endsAt: string): string {
+  const start = new Date(startsAt);
+  const end = new Date(endsAt);
 
   const dateStr = start.toLocaleDateString("en-NG", {
     year: "numeric",
@@ -308,16 +336,16 @@ function formatEventDateRange(startDate: string, endDate: string): string {
 }
 
 // Check whether an event is happening right now
-function isEventLive(startDate: string, endDate: string): boolean {
+function isEventLive(startsAt: string, endsAt: string): boolean {
   const now = Date.now();
-  return now >= new Date(startDate).getTime() && now <= new Date(endDate).getTime();
+  return now >= new Date(startsAt).getTime() && now <= new Date(endsAt).getTime();
 }
 
 // Usage
-const label = formatEventDateRange(event.startDate, event.endDate);
+const label = formatEventDateRange(event.startsAt, event.endsAt);
 // → "March 15, 2025, 9:00 AM – 5:00 PM"
 
-const live = isEventLive(event.startDate, event.endDate);
+const live = isEventLive(event.startsAt, event.endsAt);
 // → true if the event is currently in progress
 ```
 </CodeGroup>

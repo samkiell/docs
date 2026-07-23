@@ -1,7 +1,7 @@
 ---
-title: "Rate Limits and Throttling in the NACOS OAU API"
+title: "Rate Limits and Request Throttling in the NACOS OAU API"
 sidebarTitle: "Rate Limits"
-description: "Understand per-route rate limits, RateLimit headers, and how to handle 429 responses gracefully in your frontend integration."
+description: "Understand NACOS OAU API per-route rate limits, RateLimit response headers, and how to handle 429 responses gracefully in your frontend."
 ---
 
 Every route under `/v1` is rate-limited to protect the API from abuse and to ensure fair access for all users. Limits vary by route — sensitive or expensive endpoints have tighter caps than general-purpose ones. When you exceed a limit the API responds with HTTP `429` and a `RATE_LIMITED` error code, along with headers that tell you exactly how long to wait before retrying.

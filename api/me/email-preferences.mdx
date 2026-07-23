@@ -1,7 +1,7 @@
 ---
-title: "Email Preferences — Get and Update Email Settings"
+title: "Email Preferences — Manage Your Email Notifications"
 sidebarTitle: "Email Prefs"
-description: "Retrieve or partially update the authenticated user's email notification preferences, including a master unsubscribe toggle that overrides all individual category settings."
+description: "Retrieve or update your email notification preferences, including a master unsubscribe toggle that overrides all individual category settings at once."
 ---
 
 Email preferences control which categories of email the platform sends to a user. Each preference is a simple boolean toggle. Changes take effect immediately — the next email dispatch will honour the updated settings. There is also a `unsubscribedAll` master switch; when it is `true`, the platform suppresses all non-essential emails regardless of how the individual category flags are set. The `GET` endpoint is useful for pre-filling a preferences form, and the `PATCH` endpoint accepts any subset of fields so you can update a single toggle without sending the full object.
@@ -204,7 +204,7 @@ Returns the same shape as `GET /v1/me/email-preferences` — the full preference
 ```json
 {
   "ok": true,
-  "requestId": "req_01hwza f8uiqmmcw4y9j5k3l7fa",
+  "requestId": "req_01hwzaf8uiqmmcw4y9j5k3l7fa",
   "data": {
     "announcements": true,
     "newsletter": false,
@@ -217,10 +217,10 @@ Returns the same shape as `GET /v1/me/email-preferences` — the full preference
 
 ### Error Cases
 
-| HTTP Status | `code`             | Description                                                                    |
-|-------------|--------------------|--------------------------------------------------------------------------------|
-| `401`       | `UNAUTHORIZED`     | Missing or invalid JWT.                                                        |
-| `422`       | `VALIDATION_ERROR` | A supplied field is not a boolean, or no valid fields were included in the body. |
+| HTTP Status | `code`          | Description                                                                    |
+|-------------|-----------------|--------------------------------------------------------------------------------|
+| `401`       | `UNAUTHORIZED`  | Missing or invalid JWT.                                                        |
+| `422`       | `VALIDATION`    | A supplied field is not a boolean, or no valid fields were included in the body. |
 
 <Warning>
   Setting `unsubscribedAll` to `true` does **not** change the values of the individual preference fields — it acts as a runtime override. If the user later sets `unsubscribedAll` back to `false`, their individual preferences will resume exactly as they were before the master unsubscribe was applied.

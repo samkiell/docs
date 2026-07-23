@@ -1,10 +1,10 @@
 ---
-title: "List Blog Posts — NACOS OAU API Reference"
+title: "List Published Blog Posts — NACOS OAU API Reference"
 sidebarTitle: "List Blogs"
-description: "Retrieve a paginated list of published blog posts, including author info, tags, like counts, and comment counts. No authentication required."
+description: "Retrieve a paginated list of published blog posts, including author info, tags, category, and estimated read time. No authentication required."
 ---
 
-The **List Blogs** endpoint returns a paginated collection of published blog posts. Each item includes a short excerpt, author details, tag list, and engagement counters. Use this endpoint to build blog index pages, preview cards, or tag-filtered feeds.
+The **List Blogs** endpoint returns a paginated collection of published blog posts. Each item includes a short excerpt, author details, tag list, category, and estimated reading time. Use this endpoint to build blog index pages, preview cards, or tag-filtered feeds.
 
 ## `GET /v1/blogs`
 
@@ -20,6 +20,14 @@ The **List Blogs** endpoint returns a paginated collection of published blog pos
 
 <ParamField query="pageSize" type="number" default="20">
   Number of blog posts per page. Minimum `1`, maximum `100`.
+</ParamField>
+
+<ParamField query="category" type="string">
+  Filter posts by category slug, e.g. `"tutorials"`. Optional.
+</ParamField>
+
+<ParamField query="q" type="string">
+  Full-text search query. Returns posts whose title or content matches the search terms. Optional.
 </ParamField>
 
 ---
@@ -75,19 +83,35 @@ console.log(`Showing ${items.length} of ${total} posts`);
           URL-friendly identifier for the post. Use this value with the [Get Blog by Slug](/api/blogs/get-by-slug) endpoint.
         </ResponseField>
 
-        <ResponseField name="excerpt" type="string" required>
-          A short plain-text preview of the post content, suitable for preview cards.
+        <ResponseField name="excerpt" type="string | null" required>
+          A short plain-text preview of the post content, suitable for preview cards. May be `null` if no excerpt was provided.
         </ResponseField>
 
-        <ResponseField name="coverImage" type="string | null" required>
-          Absolute URL of the post's cover image, or `null` if no cover image is set.
+        <ResponseField name="coverKey" type="string | null" required>
+          Storage key or URL for the post's cover image, or `null` if no cover image is set.
+        </ResponseField>
+
+        <ResponseField name="category" type="string" required>
+          The category this post belongs to, e.g. `"tutorials"` or `"news"`.
+        </ResponseField>
+
+        <ResponseField name="tags" type="string[]" required>
+          Array of topic tags associated with the post, e.g. `["javascript", "web"]`. May be empty.
+        </ResponseField>
+
+        <ResponseField name="readMinutes" type="number" required>
+          Estimated reading time in minutes.
+        </ResponseField>
+
+        <ResponseField name="publishedAt" type="string" required>
+          ISO 8601 UTC timestamp of when the post was published, e.g. `"2025-03-15T10:00:00Z"`.
         </ResponseField>
 
         <ResponseField name="author" type="object" required>
           The user who authored the post.
 
           <Expandable title="author">
-            <ResponseField name="userId" type="string" required>
+            <ResponseField name="id" type="string" required>
               Unique identifier of the author's user account.
             </ResponseField>
 
@@ -96,29 +120,13 @@ console.log(`Showing ${items.length} of ${total} posts`);
             </ResponseField>
 
             <ResponseField name="photoKey" type="string | null" required>
-              Key or URL for the author's profile photo, or `null` if none is set.
+              Storage key or URL for the author's profile photo, or `null` if none is set.
             </ResponseField>
 
             <ResponseField name="blueTick" type="boolean" required>
               `true` if the author has a verified badge.
             </ResponseField>
           </Expandable>
-        </ResponseField>
-
-        <ResponseField name="tags" type="string[]" required>
-          Array of topic tags associated with the post, e.g. `["javascript", "web"]`. May be empty.
-        </ResponseField>
-
-        <ResponseField name="publishedAt" type="string" required>
-          ISO 8601 UTC timestamp of when the post was published, e.g. `"2025-03-15T10:00:00Z"`.
-        </ResponseField>
-
-        <ResponseField name="likeCount" type="number" required>
-          Total number of likes the post has received.
-        </ResponseField>
-
-        <ResponseField name="commentCount" type="number" required>
-          Total number of approved comments on the post.
         </ResponseField>
       </Expandable>
     </ResponseField>
@@ -152,34 +160,34 @@ console.log(`Showing ${items.length} of ${total} posts`);
         "title": "Getting Started with Open Source Contributions",
         "slug": "getting-started-with-open-source-contributions",
         "excerpt": "Learn how to make your first meaningful contribution to an open-source project, from finding good issues to opening your first pull request.",
-        "coverImage": "https://cdn.nacosoau.org/images/open-source-cover.jpg",
+        "coverKey": "covers/open-source-cover.jpg",
+        "category": "tutorials",
+        "tags": ["open-source", "git", "beginners"],
+        "readMinutes": 7,
+        "publishedAt": "2025-04-10T09:30:00Z",
         "author": {
-          "userId": "user_01hx7b1a2bcd3e",
+          "id": "user_01hx7b1a2bcd3e",
           "displayName": "Tunde Adeleke",
           "photoKey": "avatars/user_01hx7b1a2bcd3e.jpg",
           "blueTick": true
-        },
-        "tags": ["open-source", "git", "beginners"],
-        "publishedAt": "2025-04-10T09:30:00Z",
-        "likeCount": 84,
-        "commentCount": 12
+        }
       },
       {
         "id": "blog_01hx8b3d6efg0h",
         "title": "Understanding Big-O Notation for Interviews",
         "slug": "understanding-big-o-notation-for-interviews",
         "excerpt": "A practical guide to time and space complexity analysis with examples drawn from common coding interview problems.",
-        "coverImage": null,
+        "coverKey": null,
+        "category": "cs-fundamentals",
+        "tags": ["algorithms", "interviews", "cs-fundamentals"],
+        "readMinutes": 10,
+        "publishedAt": "2025-04-08T14:00:00Z",
         "author": {
-          "userId": "user_01hx7c2b3cde4f",
+          "id": "user_01hx7c2b3cde4f",
           "displayName": "Amara Okafor",
           "photoKey": null,
           "blueTick": false
-        },
-        "tags": ["algorithms", "interviews", "cs-fundamentals"],
-        "publishedAt": "2025-04-08T14:00:00Z",
-        "likeCount": 61,
-        "commentCount": 5
+        }
       }
     ],
     "total": 47,
@@ -193,10 +201,10 @@ console.log(`Showing ${items.length} of ${total} posts`);
 
 ### Notable Error Cases
 
-| HTTP Status | `code`              | Cause                                                              |
-| ----------- | ------------------- | ------------------------------------------------------------------ |
-| `400`       | `VALIDATION_ERROR`  | `page` or `pageSize` is not a positive integer, or `pageSize` exceeds `100`. |
-| `500`       | `INTERNAL_ERROR`    | Unexpected server error. Retry with exponential back-off.          |
+| HTTP Status | `code`        | Cause                                                                                         |
+| ----------- | ------------- | --------------------------------------------------------------------------------------------- |
+| `422`       | `VALIDATION`  | `page` or `pageSize` is not a positive integer, or `pageSize` exceeds `100`.                  |
+| `500`       | `INTERNAL`    | Unexpected server error. Retry with exponential back-off.                                     |
 
 <Tip>
   To implement client-side pagination, compare `data.total` with `data.page * data.pageSize`. If the result is greater than zero, there are more pages to fetch.

@@ -1,5 +1,5 @@
 ---
-title: "Authenticate Requests to the NACOS OAU API"
+title: "Auth0 Authentication and Authorization in the NACOS OAU API"
 sidebarTitle: "Authentication"
 description: "The NACOS OAU API uses Auth0 JWTs. Learn how to obtain a token, bootstrap your user account, and pass the Authorization header on every request."
 ---
@@ -149,7 +149,7 @@ async function apiFetch<T>(
   const response = await fetch(`${BASE_URL}${path}`, {
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
       Authorization: `Bearer ${accessToken}`,
     },
@@ -285,7 +285,7 @@ Your token is valid, but your account's role does not have permission to perform
 
 ### `429 RATE_LIMITED`
 
-You have exceeded the rate limit for the bootstrap endpoint (20 requests per minute per IP). Wait before retrying.
+You have exceeded the rate limit for this endpoint. Wait the number of seconds indicated by the `Retry-After` response header before retrying. See [Rate Limits](/concepts/rate-limits) for per-route limits.
 
 ```json
 {

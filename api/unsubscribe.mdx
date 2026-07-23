@@ -1,19 +1,19 @@
 ---
 title: "Unsubscribe from Emails | NACOS OAU API Reference"
 sidebarTitle: "Unsubscribe"
-description: "Process an email unsubscribe request using an HMAC-signed token embedded in outgoing email links. Returns 200 on success or 400 if the token is invalid."
+description: "Process an email unsubscribe request using a signed token embedded in outgoing email links. Returns 200 on success or 400 if the token is invalid or expired."
 ---
 
-The unsubscribe endpoint processes one-click email unsubscribe requests. Every outgoing NACOS OAU email contains a unique unsubscribe link whose URL includes an HMAC-signed token that identifies the subscriber. When a recipient clicks the link, the frontend passes that token to this endpoint to remove the subscriber from all future mailings. The endpoint is public and does not require authentication — the token itself is the credential.
+The unsubscribe endpoint processes one-click email unsubscribe requests. Every outgoing NACOS OAU email contains a unique unsubscribe link whose URL includes a signed token that identifies the subscriber. When a recipient clicks the link, the frontend passes that token to this endpoint to remove the subscriber from all future mailings. The endpoint is public and does not require authentication — the token itself is the credential.
 
 ## `GET /v1/unsubscribe`
 
-**Authorization:** None — the HMAC-signed `token` query parameter acts as the credential.
+**Authorization:** None — the signed `token` query parameter acts as the credential.
 
 ### Query Parameters
 
 <ParamField query="token" type="string" required>
-  An HMAC-signed string that encodes the subscriber's identity. This value is generated server-side and embedded in email links — it should never be constructed manually by frontend code. Tokens are single-use and may expire after a set period.
+  A signed string that encodes the subscriber's identity. This value is generated server-side and embedded in email links — it should never be constructed manually by frontend code. Tokens are single-use and may expire after a set period.
 </ParamField>
 
 ### TypeScript Fetch Example
@@ -91,12 +91,12 @@ if (res.ok) {
 
 | HTTP Status | Code | Description |
 |---|---|---|
-| `400 Bad Request` | `BAD_REQUEST` | The `token` is missing, malformed, has an invalid signature, or has expired. |
+| `400 Bad Request` | `BAD_REQUEST` | The `token` is missing, malformed, invalid, or has expired. |
 
 <Warning>
   Never expose the raw token value in your page HTML beyond what is required to call this endpoint. Once the unsubscribe request is complete, do not persist the token in `localStorage` or any client-side store.
 </Warning>
 
 <Note>
-  Calling this endpoint is idempotent from the user's perspective — if the subscriber was already unsubscribed, the endpoint still returns `200` with a success message. However, a token can only be used once; submitting the same token a second time will return `400`.
+  Each unsubscribe token is single-use. Submitting the same token a second time will return `400 Bad Request`. If you need to confirm whether a user is already unsubscribed, rely on the success response from the first call rather than retrying the same token.
 </Note>

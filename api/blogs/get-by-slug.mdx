@@ -1,10 +1,10 @@
 ---
-title: "Get Blog Post by Slug — NACOS OAU API Reference"
+title: "Get a Blog Post by Slug — NACOS OAU API Reference"
 sidebarTitle: "Get by Slug"
-description: "Fetch the full content of a single published blog post using its URL slug. Returns all list fields plus the complete HTML or Markdown body."
+description: "Fetch the full content of a single published blog post by its URL slug. Returns all list fields plus the full HTML body and structured JSON body."
 ---
 
-The **Get Blog by Slug** endpoint retrieves a single published blog post identified by its human-readable slug. The response extends the standard list item shape with a `content` field containing the full post body, which may be either raw HTML or Markdown depending on how the post was authored.
+The **Get Blog by Slug** endpoint retrieves a single published blog post identified by its human-readable slug. The response extends the standard list item shape with `bodyHtml` and `bodyJson` fields containing the full post body — `bodyHtml` is a pre-rendered HTML string ready for display, and `bodyJson` is the raw structured document for editor-style rendering.
 
 ## `GET /v1/blogs/:slug`
 
@@ -68,23 +68,43 @@ async function getBlogPost(slug: string) {
       The URL-friendly identifier for this post.
     </ResponseField>
 
-    <ResponseField name="excerpt" type="string" required>
-      A short plain-text preview of the post content.
+    <ResponseField name="excerpt" type="string | null" required>
+      A short plain-text preview of the post content. May be `null` if no excerpt was provided.
     </ResponseField>
 
-    <ResponseField name="content" type="string" required>
-      The full body of the blog post. This field is **only present on the detail endpoint** — it is not included in list responses. The value may be raw HTML or Markdown; check your CMS configuration to determine the expected format.
+    <ResponseField name="bodyHtml" type="string" required>
+      The full body of the blog post as a pre-rendered HTML string. This field is **only present on the detail endpoint** — it is not included in list responses.
     </ResponseField>
 
-    <ResponseField name="coverImage" type="string | null" required>
-      Absolute URL of the post's cover image, or `null` if no cover image is set.
+    <ResponseField name="bodyJson" type="object" required>
+      The full body of the blog post as a structured JSON document (rich-text editor format). Useful if you are rendering the post in a compatible editor or building a custom renderer.
+    </ResponseField>
+
+    <ResponseField name="coverKey" type="string | null" required>
+      Storage key or URL for the post's cover image, or `null` if no cover image is set.
+    </ResponseField>
+
+    <ResponseField name="category" type="string" required>
+      The category this post belongs to, e.g. `"tutorials"` or `"news"`.
+    </ResponseField>
+
+    <ResponseField name="tags" type="string[]" required>
+      Array of topic tags associated with the post. May be empty.
+    </ResponseField>
+
+    <ResponseField name="readMinutes" type="number" required>
+      Estimated reading time in minutes.
+    </ResponseField>
+
+    <ResponseField name="publishedAt" type="string" required>
+      ISO 8601 UTC timestamp of when the post was published, e.g. `"2025-04-10T09:30:00Z"`.
     </ResponseField>
 
     <ResponseField name="author" type="object" required>
       The user who authored the post.
 
       <Expandable title="author">
-        <ResponseField name="userId" type="string" required>
+        <ResponseField name="id" type="string" required>
           Unique identifier of the author's user account.
         </ResponseField>
 
@@ -93,29 +113,13 @@ async function getBlogPost(slug: string) {
         </ResponseField>
 
         <ResponseField name="photoKey" type="string | null" required>
-          Key or URL for the author's profile photo, or `null` if none is set.
+          Storage key or URL for the author's profile photo, or `null` if none is set.
         </ResponseField>
 
         <ResponseField name="blueTick" type="boolean" required>
           `true` if the author has a verified badge.
         </ResponseField>
       </Expandable>
-    </ResponseField>
-
-    <ResponseField name="tags" type="string[]" required>
-      Array of topic tags associated with the post. May be empty.
-    </ResponseField>
-
-    <ResponseField name="publishedAt" type="string" required>
-      ISO 8601 UTC timestamp of when the post was published, e.g. `"2025-04-10T09:30:00Z"`.
-    </ResponseField>
-
-    <ResponseField name="likeCount" type="number" required>
-      Total number of likes the post has received.
-    </ResponseField>
-
-    <ResponseField name="commentCount" type="number" required>
-      Total number of approved comments on the post.
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -133,18 +137,19 @@ async function getBlogPost(slug: string) {
     "title": "Getting Started with Open Source Contributions",
     "slug": "getting-started-with-open-source-contributions",
     "excerpt": "Learn how to make your first meaningful contribution to an open-source project, from finding good issues to opening your first pull request.",
-    "content": "<h2>Why Contribute to Open Source?</h2><p>Contributing to open source is one of the best ways to grow as a developer...</p>",
-    "coverImage": "https://cdn.nacosoau.org/images/open-source-cover.jpg",
+    "bodyHtml": "<h2>Why Contribute to Open Source?</h2><p>Contributing to open source is one of the best ways to grow as a developer...</p>",
+    "bodyJson": { "type": "doc", "content": [] },
+    "coverKey": "covers/open-source-cover.jpg",
+    "category": "tutorials",
+    "tags": ["open-source", "git", "beginners"],
+    "readMinutes": 7,
+    "publishedAt": "2025-04-10T09:30:00Z",
     "author": {
-      "userId": "user_01hx7b1a2bcd3e",
+      "id": "user_01hx7b1a2bcd3e",
       "displayName": "Tunde Adeleke",
       "photoKey": "avatars/user_01hx7b1a2bcd3e.jpg",
       "blueTick": true
-    },
-    "tags": ["open-source", "git", "beginners"],
-    "publishedAt": "2025-04-10T09:30:00Z",
-    "likeCount": 84,
-    "commentCount": 12
+    }
   }
 }
 ```
@@ -153,15 +158,15 @@ async function getBlogPost(slug: string) {
 
 ### Notable Error Cases
 
-| HTTP Status | `code`             | Cause                                                                              |
-| ----------- | ------------------ | ---------------------------------------------------------------------------------- |
-| `404`       | `NOT_FOUND`        | No published post exists with the given slug. The post may have been unpublished or the slug may be misspelled. |
-| `500`       | `INTERNAL_ERROR`   | Unexpected server error. Retry with exponential back-off.                          |
+| HTTP Status | `code`        | Cause                                                                                                               |
+| ----------- | ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `404`       | `NOT_FOUND`   | No published post exists with the given slug. The post may have been unpublished or the slug may be misspelled.     |
+| `500`       | `INTERNAL`    | Unexpected server error. Retry with exponential back-off.                                                           |
 
 <Note>
   Slugs are stable for the lifetime of a post and will not change after publishing. You can safely use slugs as canonical URL segments in your frontend routing.
 </Note>
 
 <Warning>
-  The `content` field may contain unsanitised HTML. Always pass it through a trusted sanitiser (e.g. DOMPurify) before rendering it in the browser to guard against XSS.
+  `bodyHtml` may contain unsanitised HTML. Always pass it through a trusted sanitiser (e.g. DOMPurify) before rendering it in the browser to guard against XSS.
 </Warning>

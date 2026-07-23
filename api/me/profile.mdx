@@ -1,16 +1,16 @@
 ---
-title: "User Profile — Create and Update Profile Details"
+title: "User Profile — Create and Update Your NACOS Profile"
 sidebarTitle: "Profile"
-description: "Complete a new user profile with POST, or update individual fields on an existing profile with PATCH. Both routes return the full updated profile object."
+description: "Complete a new user profile with POST, or update editable fields on an existing profile with PATCH. Both routes return the full updated profile object."
 ---
 
-A user's profile is separate from their core account record — it holds the public-facing details like display name, academic level, department, bio, and social links. New accounts have a `null` profile until `POST /v1/me/profile` is called. Once a profile exists, use `PATCH /v1/me/profile` to update any subset of fields without overwriting the others. Both endpoints require authentication and return the updated profile object on success.
+A user's profile is separate from their core account record — it holds the public-facing details like display name, academic level, department, bio, and social links. New accounts have a `null` profile until `POST /v1/me/profile` is called. Once a profile exists, use `PATCH /v1/me/profile` to update the fields that allow changes. Both endpoints require authentication and return the updated profile object on success.
 
 ---
 
 ## `POST /v1/me/profile` — Complete Profile
 
-Call this once to create the user's profile for the first time. Submitting this request when a profile already exists will overwrite it with the new values.
+Call this once to create the user's profile for the first time. All required fields must be provided. `matricNumber`, `level`, and `departmentId` are set at creation and cannot be changed via `PATCH` afterwards — they can only be corrected by support.
 
 ### Authorization
 
@@ -24,36 +24,20 @@ Authorization: Bearer <nacos_jwt>
   The name shown publicly on the user's profile. Must be between **2 and 80 characters**.
 </ParamField>
 
-<ParamField body="matricNumber" type="string | null">
-  The student's OAU matriculation number (e.g. `"CSC/2021/001"`). Pass `null` to explicitly clear this field.
+<ParamField body="matricNumber" type="string" required>
+  The student's OAU matriculation number (e.g. `"CSC/2021/001"`). Must be between 5 and 20 characters and contain only letters, digits, and forward slashes.
 </ParamField>
 
-<ParamField body="level" type="number | null">
-  Academic level. Typical values: `100`, `200`, `300`, `400`, `500`. Pass `null` to clear.
+<ParamField body="level" type="number" required>
+  Academic level. Must be an integer between `100` and `600` (e.g. `100`, `200`, `300`, `400`, `500`).
 </ParamField>
 
-<ParamField body="departmentId" type="string | null">
-  The ID of the user's department. Obtain valid department IDs from the departments reference endpoint. Pass `null` to clear.
+<ParamField body="departmentId" type="string" required>
+  The ID of the user's department. Obtain valid department IDs from the departments reference endpoint.
 </ParamField>
 
-<ParamField body="bio" type="string | null">
-  A short biography. Pass `null` to clear.
-</ParamField>
-
-<ParamField body="socials" type="Record<string, string>">
-  A key-value map of social platform names to URLs or handles, e.g. `{ "twitter": "https://twitter.com/handle", "github": "https://github.com/handle" }`. Sending an empty object `{}` clears all socials.
-</ParamField>
-
-<ParamField body="hideMatric" type="boolean">
-  When `true`, the matric number is hidden from the public profile view. Defaults to `false`.
-</ParamField>
-
-<ParamField body="hideEmail" type="boolean">
-  When `true`, the email address is hidden from the public profile view. Defaults to `false`.
-</ParamField>
-
-<ParamField body="hideLevel" type="boolean">
-  When `true`, the academic level is hidden from the public profile view. Defaults to `false`.
+<ParamField body="bio" type="string">
+  A short biography. Maximum 500 characters. Omit to leave blank.
 </ParamField>
 
 ### Request Example
@@ -71,13 +55,6 @@ const response = await fetch("https://api.nacos.oau.edu.ng/v1/me/profile", {
     level: 300,
     departmentId: "dept_csc_oau",
     bio: "300-level Computer Science student passionate about open-source.",
-    socials: {
-      github: "https://github.com/adewale-dev",
-      linkedin: "https://linkedin.com/in/adewale-okonkwo",
-    },
-    hideMatric: false,
-    hideEmail: true,
-    hideLevel: false,
   }),
 });
 
@@ -94,7 +71,7 @@ if (!result.ok) {
 
 ## `PATCH /v1/me/profile` — Update Profile
 
-Partially update the authenticated user's existing profile. Only the fields you include in the request body are changed — omitted fields retain their current values.
+Partially update the authenticated user's existing profile. Only the fields you include in the request body are changed — omitted fields retain their current values. Note that `matricNumber`, `level`, and `departmentId` cannot be changed via this endpoint.
 
 ### Authorization
 
@@ -110,36 +87,24 @@ All fields are **optional**. Include only the fields you want to change.
   Updated display name. Must be between **2 and 80 characters** if provided.
 </ParamField>
 
-<ParamField body="matricNumber" type="string | null">
-  Updated matric number. Pass `null` to clear.
-</ParamField>
-
-<ParamField body="level" type="number | null">
-  Updated academic level. Pass `null` to clear.
-</ParamField>
-
-<ParamField body="departmentId" type="string | null">
-  Updated department ID. Pass `null` to clear.
-</ParamField>
-
-<ParamField body="bio" type="string | null">
-  Updated biography. Pass `null` to clear.
+<ParamField body="bio" type="string">
+  Updated biography. Maximum 500 characters. Pass `null` to clear.
 </ParamField>
 
 <ParamField body="socials" type="Record<string, string>">
-  Replaces the entire socials map with the provided value. To remove a single social, send the full map without that key.
+  Replaces the entire socials map with the provided value. Keys must be alphanumeric identifiers up to 30 characters; values must be URLs or handles up to 200 characters. Maximum of 20 entries. To remove a single social, send the full map without that key. Send `{}` to clear all socials.
 </ParamField>
 
 <ParamField body="hideMatric" type="boolean">
-  Updated visibility setting for the matric number.
+  Updated visibility setting for the matric number on the public profile.
 </ParamField>
 
 <ParamField body="hideEmail" type="boolean">
-  Updated visibility setting for the email address.
+  Updated visibility setting for the email address on the public profile.
 </ParamField>
 
 <ParamField body="hideLevel" type="boolean">
-  Updated visibility setting for the academic level.
+  Updated visibility setting for the academic level on the public profile.
 </ParamField>
 
 ### Request Example
@@ -257,11 +222,11 @@ Both `POST` and `PATCH` return the same shape on success.
 
 ## Error Cases
 
-| HTTP Status | `code`             | Description                                                                               |
-|-------------|--------------------|-------------------------------------------------------------------------------------------|
-| `401`       | `UNAUTHORIZED`     | Missing or invalid JWT.                                                                   |
-| `422`       | `VALIDATION_ERROR` | One or more fields failed validation. Check the `details` field for specifics. Common causes: `displayName` out of range, invalid `level` value. |
+| HTTP Status | `code`          | Description                                                                               |
+|-------------|-----------------|-------------------------------------------------------------------------------------------|
+| `401`       | `UNAUTHORIZED`  | Missing or invalid JWT.                                                                   |
+| `422`       | `VALIDATION`    | One or more fields failed validation. Check the `details` field for specifics. Common causes: `displayName` out of range, `matricNumber` format mismatch, `level` out of the 100–600 range. |
 
 <Note>
-  Setting `matricNumber` via the profile endpoints does **not** trigger verification. To verify your matric and earn a blue tick, use the dedicated `POST /v1/me/verify-matric` endpoint after updating your profile.
+  Setting `matricNumber` via the POST profile endpoint does **not** trigger verification. To verify your matric and earn a blue tick, use the dedicated `POST /v1/me/verify-matric` endpoint after creating your profile.
 </Note>

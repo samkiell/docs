@@ -1,15 +1,15 @@
 ---
-title: "Account Deletion — Request to Delete Your Account"
+title: "Account Deletion — Request to Delete Your NACOS Account"
 sidebarTitle: "Deletion"
-description: "Submit a soft-delete request to permanently remove your NACOS account and associated data. The deletion is processed asynchronously after a short review window."
+description: "Submit a deletion request to permanently remove your NACOS account. The account is soft-deleted immediately and your session is revoked upon receipt."
 ---
 
-Account deletion is handled as a soft-delete request rather than an immediate hard delete. When a user submits a deletion request, their account is flagged for removal and a confirmation is returned immediately. The actual deletion — including removal of profile data, authored content, and associated records — is processed asynchronously. A short grace period may apply during which an administrator can pause the deletion if needed. This design protects against accidental deletions and ensures audit trails are maintained.
+Account deletion is handled as a soft-delete rather than an immediate hard delete. When a user submits a deletion request, their account is flagged for removal, all active sessions are revoked, and the endpoint returns `204 No Content`. The actual removal of data — profile, authored content, and associated records — is completed by an administrator. This design protects against accidental deletions and ensures audit trails are maintained.
 
 ## `POST /v1/me/deletion-request`
 
 <Warning>
-  Account deletion is **irreversible** once the grace period expires. Make sure your UI surfaces a prominent confirmation dialog before calling this endpoint. Do not call it programmatically without explicit user intent.
+  Account deletion is **irreversible** once submitted. Make sure your UI surfaces a prominent confirmation dialog before calling this endpoint. Do not call it programmatically without explicit user intent.
 </Warning>
 
 ### Authorization
@@ -42,53 +42,18 @@ const response = await fetch(
   }
 );
 
-const result = await response.json();
-
-if (!result.ok) {
-  console.error(`[${result.code}] ${result.message}`);
-} else {
-  // Sign the user out immediately — their session is no longer valid
-  console.log("Deletion request submitted:", result.data);
+if (response.status === 204) {
+  // Session has been revoked — sign the user out immediately
   await signOut();
+} else {
+  const result = await response.json();
+  console.error(`[${result.code}] ${result.message}`);
 }
 ```
 
-### Response Fields
+### Response
 
-<ResponseField name="ok" type="boolean">
-  Always `true` on success.
-</ResponseField>
-
-<ResponseField name="requestId" type="string">
-  Unique identifier for this request.
-</ResponseField>
-
-<ResponseField name="data" type="object">
-  Confirmation details for the deletion request.
-
-  <Expandable title="data fields">
-    <ResponseField name="message" type="string">
-      A human-readable confirmation message, e.g. `"Your account deletion request has been received and will be processed shortly."`.
-    </ResponseField>
-
-    <ResponseField name="requestedAt" type="string">
-      ISO 8601 UTC timestamp of when the deletion request was received, e.g. `"2026-05-28T12:00:00.000Z"`.
-    </ResponseField>
-  </Expandable>
-</ResponseField>
-
-### Response Example
-
-```json
-{
-  "ok": true,
-  "requestId": "req_01hwze j2ymvqqhz8c3n9o7p1je",
-  "data": {
-    "message": "Your account deletion request has been received and will be processed shortly.",
-    "requestedAt": "2026-05-28T12:00:00.000Z"
-  }
-}
-```
+Returns **`204 No Content`** with an empty body on success. No JSON envelope is returned. All of the user's active sessions are revoked at the same time, so the JWT used to make this request will be invalid for all subsequent API calls.
 
 ### Error Cases
 
@@ -97,9 +62,9 @@ if (!result.ok) {
 | `401`       | `UNAUTHORIZED`  | Missing or invalid JWT. The user must be authenticated to request deletion of their account.  |
 
 <Note>
-  After submitting a deletion request, the user's JWT will become invalid for all API routes. Sign the user out of your application immediately after receiving the `200 OK` response and clear any locally stored tokens or session data.
+  Because all sessions are revoked when a deletion request is accepted, the user's JWT becomes invalid immediately. Sign the user out of your application as soon as you receive the `204` response and clear any locally stored tokens or session data.
 </Note>
 
 <Tip>
-  Consider sending the user to a "deletion confirmation" page that shows the `requestedAt` timestamp and informs them that their data will be removed. This reduces support tickets from users who later regret the deletion.
+  Consider directing the user to a confirmation screen before calling this endpoint, and again to a "your deletion request has been received" page afterwards. This reduces support tickets from users who regret the action.
 </Tip>

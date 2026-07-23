@@ -4,11 +4,7 @@ sidebarTitle: "Health"
 description: "Check whether the API process is alive (liveness) or fully ready to serve traffic (readiness). Both endpoints are public, require no auth, and return no envelope."
 ---
 
-The health endpoints let you verify the operational status of the NACOS OAU API server. There are two probes following the standard Kubernetes/container liveness and readiness pattern: `/healthz` confirms the process is running, while `/readyz` confirms the process is running **and** all downstream dependencies (database, etc.) are healthy. Both endpoints are public, require no authentication, and return a minimal JSON body outside of the standard response envelope.
-
-<Note>
-  A `/metrics` endpoint exposing Prometheus-format telemetry is also available but is reserved for infrastructure monitoring. It is not relevant to frontend developers and is not documented here.
-</Note>
+The health endpoints let you verify the operational status of the NACOS OAU API server. There are two probes: `/healthz` confirms the process is running, while `/readyz` confirms the process is running **and** all downstream dependencies are healthy. Both endpoints are public, require no authentication, and return a minimal JSON body outside of the standard response envelope.
 
 ---
 
@@ -111,9 +107,9 @@ if (res.status === 200) {
 | `503 Service Unavailable` | The API process is running but is not ready to serve requests — database or another dependency is unavailable. |
 
 <Warning>
-  Do not gate regular user-facing API calls on a manual `/readyz` pre-check. Instead, handle `503` responses on any endpoint gracefully and surface a maintenance message to the user. The readiness probe is primarily useful for deployment scripts, CI pipelines, and load-balancer health checks.
+  Do not gate regular user-facing API calls on a manual `/readyz` pre-check. Instead, handle `503` responses on any endpoint gracefully and surface a maintenance message to the user.
 </Warning>
 
 <Tip>
-  During local development, polling `/healthz` is a quick way to confirm the dev server has started before running integration tests or seeding scripts.
+  During local development, polling `/healthz` is a quick way to confirm the dev server has started before running integration tests.
 </Tip>

@@ -14,19 +14,29 @@ Any visitor can fetch published blog posts without an access token. Use `GET /v1
 
 ### List published posts
 
+The list endpoint accepts optional `category` and `q` (search) query parameters in addition to pagination.
+
 <ParamField query="page" type="number" default="1">
   The page number to fetch (1-indexed).
 </ParamField>
 
-<ParamField query="pageSize" type="number" default="10">
+<ParamField query="pageSize" type="number" default="20">
   Number of posts to return per page.
+</ParamField>
+
+<ParamField query="category" type="string">
+  Filter by category. One of `TECH`, `CAMPUS_LIFE`, `OPINION`, `TUTORIAL`, `EVENT_RECAP`, or `ANNOUNCEMENT`.
+</ParamField>
+
+<ParamField query="q" type="string">
+  Full-text search query to filter posts by title or content.
 </ParamField>
 
 <CodeGroup>
 ```typescript Fetch blog list
-const BASE_URL = "https://api.nacsoau.com.ng"; // replace with actual base URL
+const BASE_URL = "https://api.nacosau.com.ng"; // replace with actual base URL
 
-async function getBlogs(page = 1, pageSize = 10) {
+async function getBlogs(page = 1, pageSize = 20) {
   const url = new URL(`${BASE_URL}/v1/blogs`);
   url.searchParams.set("page", String(page));
   url.searchParams.set("pageSize", String(pageSize));
@@ -41,9 +51,9 @@ async function getBlogs(page = 1, pageSize = 10) {
 }
 
 // Usage
-const { data, meta } = await getBlogs(1, 10);
-console.log(`Page ${meta.page} of ${meta.totalPages}`);
-data.forEach((post) => console.log(post.title, "—", post.slug));
+const { items, total, page, pageSize } = await getBlogs(1, 20);
+console.log(`Page ${page} — ${items.length} of ${total} posts`);
+items.forEach((post) => console.log(post.title, "—", post.slug));
 ```
 </CodeGroup>
 
@@ -51,32 +61,34 @@ data.forEach((post) => console.log(post.title, "—", post.slug));
 
 ```json
 {
-  "data": [
+  "items": [
     {
       "id": "clx1abc23def",
       "title": "Getting Started with Open Source Contributions",
       "slug": "getting-started-with-open-source-contributions",
       "excerpt": "A beginner's guide to finding issues, making pull requests, and building your portfolio.",
+      "category": "TUTORIAL",
+      "tags": ["open-source", "git", "beginners"],
+      "coverKey": "covers/open-source.jpg",
+      "readMinutes": 5,
       "author": {
         "id": "usr_789",
-        "name": "Adeola Martins",
-        "avatarUrl": "https://cdn.nacosau.com.ng/avatars/usr_789.jpg"
+        "displayName": "Adeola Martins",
+        "photoKey": "avatars/usr_789.jpg",
+        "blueTick": false
       },
-      "publishedAt": "2024-11-02T10:30:00.000Z",
-      "tags": ["open-source", "git", "beginners"],
-      "coverImage": "https://cdn.nacosau.com.ng/covers/open-source.jpg"
+      "publishedAt": "2024-11-02T10:30:00.000Z"
     }
   ],
-  "meta": {
-    "page": 1,
-    "pageSize": 10,
-    "total": 42,
-    "totalPages": 5
-  }
+  "total": 42,
+  "page": 1,
+  "pageSize": 20
 }
 ```
 
 ### Fetch a single post by slug
+
+A single post response includes everything from the list item, plus `bodyHtml` and `bodyJson` for rendering the full content.
 
 <CodeGroup>
 ```typescript Fetch single blog post
@@ -97,7 +109,9 @@ async function getBlogBySlug(slug: string) {
 // Usage
 const post = await getBlogBySlug("getting-started-with-open-source-contributions");
 if (post) {
-  console.log(post.title, post.content);
+  console.log(post.title);
+  // Render post.bodyHtml directly, or use post.bodyJson with a rich-text renderer
+  document.querySelector("#content").innerHTML = post.bodyHtml;
 }
 ```
 </CodeGroup>
@@ -108,12 +122,12 @@ if (post) {
 
 ---
 
-## Author workflow (auth + verified required)
+## Author workflow (auth required)
 
-Verified NACOS members can write blog posts through a three-step flow: create a draft, refine it with updates, then submit it for admin review. Once submitted, only administrators can change the post's status.
+Authenticated NACOS members can write blog posts through a three-step flow: create a draft, refine it with updates, then submit it for admin review. Once submitted, only administrators can change the post's status.
 
 <Note>
-  All author endpoints require a valid Bearer token **and** the authenticated user's account state must be `"VERIFIED"` (matriculation number confirmed). Requests from unverified accounts will be rejected with `403 Forbidden`.
+  All author write endpoints require a valid Bearer token. The **submit** step (`POST /v1/me/blogs/:id/submit`) additionally requires the account to be in `"VERIFIED"` state (matriculation number confirmed) — unverified users will receive `403 Forbidden` when submitting. Listing and editing drafts only requires a valid token.
 </Note>
 
 <Steps>
@@ -133,22 +147,30 @@ Verified NACOS members can write blog posts through a three-step flow: create a 
   </Step>
 
   <Step title="Create a draft">
-    Post to `POST /v1/me/blogs` with your content. Only `title` and `content` are required — `tags` and `coverImage` are optional.
+    Post to `POST /v1/me/blogs` with your content. `title`, `bodyHtml`, and `category` are required. `excerpt`, `coverKey`, and `tags` are optional.
 
     <ParamField body="title" type="string" required>
-      The blog post title.
+      The blog post title (2–200 characters).
     </ParamField>
 
-    <ParamField body="content" type="string" required>
-      The full post body. Markdown is supported.
+    <ParamField body="bodyHtml" type="string" required>
+      The full post body as an HTML string.
+    </ParamField>
+
+    <ParamField body="category" type="string" required>
+      Post category. One of: `TECH`, `CAMPUS_LIFE`, `OPINION`, `TUTORIAL`, `EVENT_RECAP`, `ANNOUNCEMENT`.
+    </ParamField>
+
+    <ParamField body="excerpt" type="string">
+      A short summary shown in list views (up to 500 characters).
     </ParamField>
 
     <ParamField body="tags" type="string[]">
-      An optional array of topic tags, e.g. `["react", "typescript"]`.
+      An optional array of topic tags, up to 3 entries (e.g. `["react", "typescript"]`).
     </ParamField>
 
-    <ParamField body="coverImage" type="string">
-      An optional URL pointing to the post's cover image.
+    <ParamField body="coverKey" type="string">
+      An optional storage key for the post's cover image.
     </ParamField>
 
     ```typescript
@@ -156,9 +178,11 @@ Verified NACOS members can write blog posts through a three-step flow: create a 
       token: string,
       payload: {
         title: string;
-        content: string;
+        bodyHtml: string;
+        category: string;
+        excerpt?: string;
         tags?: string[];
-        coverImage?: string;
+        coverKey?: string;
       }
     ) {
       const res = await fetch(`${BASE_URL}/v1/me/blogs`, {
@@ -177,7 +201,8 @@ Verified NACOS members can write blog posts through a three-step flow: create a 
     // Usage
     const draft = await createDraft(token, {
       title: "My First Post",
-      content: "## Introduction\n\nHello, NACOS!",
+      bodyHtml: "<h2>Introduction</h2><p>Hello, NACOS!</p>",
+      category: "TUTORIAL",
       tags: ["intro"],
     });
 
@@ -186,7 +211,7 @@ Verified NACOS members can write blog posts through a three-step flow: create a 
   </Step>
 
   <Step title="Update the draft">
-    Refine your draft any time before submission using `PATCH /v1/me/blogs/:id`. Send only the fields you want to change.
+    Refine your draft any time before submission using `PATCH /v1/me/blogs/:id`. Send only the fields you want to change — at least one field is required.
 
     ```typescript
     async function updateDraft(
@@ -194,9 +219,11 @@ Verified NACOS members can write blog posts through a three-step flow: create a 
       id: string,
       changes: Partial<{
         title: string;
-        content: string;
+        bodyHtml: string;
+        category: string;
+        excerpt: string | null;
         tags: string[];
-        coverImage: string;
+        coverKey: string | null;
       }>
     ) {
       const res = await fetch(`${BASE_URL}/v1/me/blogs/${id}`, {
@@ -212,16 +239,15 @@ Verified NACOS members can write blog posts through a three-step flow: create a 
       return res.json();
     }
 
-    // Update only the title and add a cover image
+    // Update only the title
     await updateDraft(token, draft.id, {
       title: "My First Post — Revised",
-      coverImage: "https://cdn.nacosau.com.ng/covers/my-post.jpg",
     });
     ```
   </Step>
 
   <Step title="Submit for review">
-    When you're happy with the draft, submit it for admin review with `POST /v1/me/blogs/:id/submit`. No request body is needed.
+    When you're happy with the draft, submit it for admin review with `POST /v1/me/blogs/:id/submit`. No request body is needed. This step requires a verified account.
 
     ```typescript
     async function submitDraft(token: string, id: string) {
@@ -295,22 +321,22 @@ async function getComments(blogId: string, page = 1, pageSize = 20) {
 
 ### Post a comment
 
-`POST /v1/blogs/:id/comments` requires auth and a verified account. The body takes a single `content` field.
+`POST /v1/blogs/:id/comments` requires auth and a verified account. The body takes a single `bodyHtml` field.
 
-<ParamField body="content" type="string" required>
-  The text of your comment.
+<ParamField body="bodyHtml" type="string" required>
+  The HTML content of your comment (up to 5,000 characters).
 </ParamField>
 
 <CodeGroup>
 ```typescript Post a comment
-async function postComment(token: string, blogId: string, content: string) {
+async function postComment(token: string, blogId: string, bodyHtml: string) {
   const res = await fetch(`${BASE_URL}/v1/blogs/${blogId}/comments`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ content }),
+    body: JSON.stringify({ bodyHtml }),
   });
 
   if (res.status === 429) {
@@ -322,7 +348,7 @@ async function postComment(token: string, blogId: string, content: string) {
 }
 
 // Usage
-const comment = await postComment(token, "clx1abc23def", "Great article!");
+const comment = await postComment(token, "clx1abc23def", "<p>Great article!</p>");
 console.log("Comment posted:", comment.id);
 ```
 </CodeGroup>
@@ -350,7 +376,7 @@ async function getAuthorProfile(userId: string) {
 // Usage — author id comes from the blog list/detail response
 const author = await getAuthorProfile("usr_789");
 if (author) {
-  console.log(author.name, author.bio);
+  console.log(author.displayName, author.bio);
 }
 ```
 </CodeGroup>

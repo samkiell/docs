@@ -1,14 +1,14 @@
 ---
-title: "Register for an Event — NACOS OAU API Reference"
+title: "Register for a NACOS OAU Event — API Reference Guide"
 sidebarTitle: "Register"
-description: "Register the authenticated user for a NACOS OAU event by event ID. Returns a registration confirmation. Errors on duplicate registration or full capacity."
+description: "Register for a NACOS OAU event by event ID. Accepts name, email, and optional matric number. Errors on duplicate registration or full capacity."
 ---
 
-The **Register for Event** endpoint enrolls the authenticated user in an event. Registration is idempotent within a single attempt but will return a `409 Conflict` on any subsequent attempt — you cannot register twice. Before calling this endpoint, check `viewerRegistered` on the event detail to avoid unnecessary requests. There is no request body; all required data is derived from the authenticated user's session and the event ID in the path.
+The **Register for Event** endpoint enrolls a user in an event. Both authenticated and unauthenticated visitors can register — guests supply their details directly in the request body, while authenticated users have their session email used automatically (the `email` field in the body is still required but is overridden by the authenticated user's verified email). Duplicate registrations are detected by email address per event and return a `409 Conflict`. Before calling this endpoint, check the event detail to confirm there is still capacity.
 
 ## `POST /v1/events/:id/register`
 
-**Authorization:** Required — Bearer token in the `Authorization` header.
+**Authorization:** Optional — include a Bearer token to associate the registration with your account. Unauthenticated requests are also accepted.
 
 <Warning>
   This endpoint is rate-limited to **3 requests per minute per IP address**. Exceeding this limit returns a `429 Too Many Requests` response. Do not retry registration requests aggressively — show a confirmation prompt before submitting.
@@ -22,9 +22,21 @@ The **Register for Event** endpoint enrolls the authenticated user in an event. 
   The unique identifier (`id`) of the event to register for. Obtain this from the [Get Event Detail](/api/events/detail) or [Upcoming Events](/api/events/upcoming) responses. Note: this endpoint uses the event's `id`, **not** its `slug`.
 </ParamField>
 
-<Note>
-  This endpoint has **no request body**. Send the request with no `Content-Type` header and an empty body.
-</Note>
+---
+
+### Request Body
+
+<ParamField body="email" type="string" required>
+  The registrant's email address. Must be a valid email format. For authenticated users, the server uses their account email regardless of what is provided here.
+</ParamField>
+
+<ParamField body="fullName" type="string" required>
+  The registrant's full name. Between 2 and 120 characters.
+</ParamField>
+
+<ParamField body="matricNumber" type="string">
+  OAU matric number, e.g. `"CSC/2021/001"`. Optional. Maximum 20 characters.
+</ParamField>
 
 ---
 
@@ -32,22 +44,31 @@ The **Register for Event** endpoint enrolls the authenticated user in an event. 
 
 ```typescript
 interface RegistrationResult {
-  registrationId: string;
+  id: string;
   eventId: string;
-  registeredAt: string; // ISO 8601
+  userId: string | null;
+  email: string;
+  fullName: string;
+  matricNumber: string | null;
+  createdAt: string; // ISO 8601
 }
 
 async function registerForEvent(
   eventId: string,
-  token: string
+  body: { email: string; fullName: string; matricNumber?: string },
+  token?: string
 ): Promise<RegistrationResult> {
+  const headers: HeadersInit = { "Content-Type": "application/json" };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
   const response = await fetch(
     `https://api.nacosoau.org/v1/events/${eventId}/register`,
     {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
+      body: JSON.stringify(body),
     }
   );
 
@@ -56,9 +77,9 @@ async function registerForEvent(
   if (!result.ok) {
     switch (result.code) {
       case "CONFLICT":
-        throw new Error("You are already registered for this event.");
-      case "BAD_REQUEST":
-        throw new Error(result.message); // capacity full or registration closed
+        throw new Error("Already registered, or the event has reached capacity.");
+      case "NOT_FOUND":
+        throw new Error("Event not found.");
       case "UNAUTHORIZED":
         throw new Error("Please sign in to register for events.");
       default:
@@ -74,6 +95,8 @@ async function registerForEvent(
 
 ### Response Fields
 
+On success (`201 Created`), `data` contains the newly created registration record.
+
 <ResponseField name="ok" type="boolean" required>
   `true` on success.
 </ResponseField>
@@ -85,16 +108,32 @@ async function registerForEvent(
 <ResponseField name="data" type="object" required>
   The registration confirmation record.
 
-  <Expandable title="data">
-    <ResponseField name="registrationId" type="string" required>
-      Unique identifier for this registration record. Store this if you need to reference the registration later (e.g. for cancellation, if that endpoint becomes available).
+  <Expandable title="data (EventRegistration)">
+    <ResponseField name="id" type="string" required>
+      Unique identifier for this registration record.
     </ResponseField>
 
     <ResponseField name="eventId" type="string" required>
       The `id` of the event the user was registered for. Matches the `:id` path parameter.
     </ResponseField>
 
-    <ResponseField name="registeredAt" type="string" required>
+    <ResponseField name="userId" type="string | null" required>
+      The account `id` of the authenticated user, or `null` for guest registrations.
+    </ResponseField>
+
+    <ResponseField name="email" type="string" required>
+      The email address used for the registration. A confirmation email is sent to this address.
+    </ResponseField>
+
+    <ResponseField name="fullName" type="string" required>
+      The full name provided at registration.
+    </ResponseField>
+
+    <ResponseField name="matricNumber" type="string | null" required>
+      The matric number provided at registration, or `null` if not supplied.
+    </ResponseField>
+
+    <ResponseField name="createdAt" type="string" required>
       ISO 8601 UTC timestamp of when the registration was created, e.g. `"2025-05-01T14:22:00Z"`.
     </ResponseField>
   </Expandable>
@@ -111,32 +150,25 @@ async function registerForEvent(
   "ok": true,
   "requestId": "req_01hy7i2e6tku1z3a",
   "data": {
-    "registrationId": "reg_01hy7j3f7ulv2a4b",
+    "id": "reg_01hy7j3f7ulv2a4b",
     "eventId": "event_01hy4a1b2cde3f",
-    "registeredAt": "2025-05-01T14:22:00Z"
+    "userId": "user_01hx7b1a2bcd3e",
+    "email": "tunde@example.com",
+    "fullName": "Tunde Adeleke",
+    "matricNumber": "CSC/2021/042",
+    "createdAt": "2025-05-01T14:22:00Z"
   }
 }
 ```
 
-**Error — already registered (409):**
+**Error — already registered or event at capacity (409):**
 
 ```json
 {
   "ok": false,
   "code": "CONFLICT",
-  "message": "You are already registered for this event.",
+  "message": "this email is already registered for the event",
   "requestId": "req_01hy7k4g8vmw3b5c"
-}
-```
-
-**Error — event at capacity (400):**
-
-```json
-{
-  "ok": false,
-  "code": "BAD_REQUEST",
-  "message": "This event has reached maximum capacity and is no longer accepting registrations.",
-  "requestId": "req_01hy7l5h9wnx4c6d"
 }
 ```
 
@@ -144,19 +176,18 @@ async function registerForEvent(
 
 ### Notable Error Cases
 
-| HTTP Status | `code`           | Cause                                                                                                                          |
-| ----------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `400`       | `BAD_REQUEST`    | The event has reached its capacity limit, or event registration has been closed by an administrator.                           |
-| `401`       | `UNAUTHORIZED`   | No Bearer token provided, or the token is expired or invalid.                                                                  |
-| `404`       | `NOT_FOUND`      | No event exists with the given `id`.                                                                                           |
-| `409`       | `CONFLICT`       | The authenticated user is already registered for this event. Check `viewerRegistered` before calling this endpoint.            |
-| `429`       | `RATE_LIMITED`   | The IP address has exceeded 3 registration requests per minute. The response includes a `Retry-After` header.                  |
-| `500`       | `INTERNAL_ERROR` | Unexpected server error. Retry with exponential back-off.                                                                      |
+| HTTP Status | `code`          | Cause                                                                                                                     |
+| ----------- | --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `404`       | `NOT_FOUND`     | No event exists with the given `id`, or the event has been removed.                                                       |
+| `409`       | `CONFLICT`      | This email address is already registered for the event, or the event has reached its capacity limit.                      |
+| `422`       | `VALIDATION`    | `email` is missing or not a valid email address, or `fullName` is missing or out of range.                                |
+| `429`       | `RATE_LIMITED`  | The IP address has exceeded 3 registration requests per minute. The response includes a `Retry-After` header.             |
+| `500`       | `INTERNAL`      | Unexpected server error. Retry with exponential back-off.                                                                 |
 
 <Tip>
-  Before rendering a "Register" button, fetch the event detail with the user's Bearer token and check `viewerRegistered`. If it is `true`, show a "You're registered" indicator instead of the register button. This avoids a round-trip `409` error on double-clicks.
+  A confirmation email is sent to the registered address after a successful registration. Inform the user to check their inbox (and spam folder) after submitting.
 </Tip>
 
 <Warning>
-  After a successful registration, update `viewerRegistered` to `true` in your local state or refetch the event detail — the in-flight event object will not update automatically. Failing to do so may allow the user to attempt double registration.
+  After a successful registration, update your local event state to reflect that the user is now registered. Refetch the event detail with the user's Bearer token to receive a populated `joinUrl` for online and hybrid events.
 </Warning>

@@ -1,7 +1,7 @@
 ---
-title: "Paginating API Results in the NACOS OAU API"
+title: "Paginating NACOS OAU API Collections with Page Parameters"
 sidebarTitle: "Pagination"
-description: "Learn how to paginate blog posts, events, and other collections with the NACOS OAU API using page and pageSize query parameters."
+description: "Learn how to paginate blog posts, events, and other collections in the NACOS OAU API using the page and pageSize query parameters."
 ---
 
 Collection endpoints in the NACOS OAU API — such as blog posts, events, and member lists — use classic page-number pagination. You tell the API which page you want and how many items per page, and it returns that slice of the data along with the total record count so your UI can calculate how many pages exist. There are no cursors or tokens to manage; the pattern is the same across every collection endpoint.
@@ -89,8 +89,8 @@ const res = await fetch(`/v1/blogs?page=${page}&pageSize=${pageSize}`);
 const body = await res.json();
 
 if (body.ok) {
-  const { items, total, page, pageSize } = body.data;
-  console.log(`Showing ${items.length} of ${total} posts (page ${page})`);
+  const { items, total, page: returnedPage } = body.data;
+  console.log(`Showing ${items.length} of ${total} posts (page ${returnedPage})`);
 }
 ```
 

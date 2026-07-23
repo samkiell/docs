@@ -1,14 +1,14 @@
 ---
-title: "Get Event Detail — NACOS OAU API Reference"
+title: "Get Event Details by Slug — NACOS OAU API Reference"
 sidebarTitle: "Event Detail"
-description: "Fetch the full details of a single NACOS OAU event by its slug. Pass an optional auth token to retrieve the viewer's registration status."
+description: "Fetch the full details of a single NACOS OAU event by its slug. Registered users receive a populated joinUrl for online and hybrid events."
 ---
 
-The **Get Event Detail** endpoint retrieves the complete public record for a single event identified by its slug. This endpoint works for both upcoming and past events. Like the upcoming events list, it supports optional authentication — sending a valid Bearer token causes the `viewerRegistered` field to reflect whether the authenticated user is registered.
+The **Get Event Detail** endpoint retrieves the complete public record for a single event identified by its slug. This endpoint works for both upcoming and past events. Sending a valid Bearer token for a user who is already registered will populate the `joinUrl` field for online and hybrid events — unauthenticated requests and unregistered users always receive `null` for that field.
 
 ## `GET /v1/events/:slug`
 
-**Authorization:** None required. Optionally include a Bearer token to populate `viewerRegistered`.
+**Authorization:** None required. Optionally include a Bearer token to receive `joinUrl` if registered.
 
 ---
 
@@ -79,32 +79,32 @@ async function getEventDetail(slug: string, token?: string) {
       Full description of the event. May contain HTML or Markdown.
     </ResponseField>
 
+    <ResponseField name="mode" type="string" required>
+      How the event is delivered. One of `"ONLINE"`, `"PHYSICAL"`, or `"HYBRID"`.
+    </ResponseField>
+
     <ResponseField name="location" type="string" required>
-      Venue or location string, e.g. `"NACOS Lab, Faculty of Technology, OAU"` or a virtual meeting URL.
+      Venue or location string, e.g. `"NACOS Lab, Faculty of Technology, OAU"`. For online events this may be a platform name or empty string.
     </ResponseField>
 
-    <ResponseField name="startDate" type="string" required>
-      ISO 8601 UTC datetime of when the event begins or began.
-    </ResponseField>
-
-    <ResponseField name="endDate" type="string" required>
-      ISO 8601 UTC datetime of when the event ends or ended.
-    </ResponseField>
-
-    <ResponseField name="coverImage" type="string | null" required>
-      Absolute URL of the event's cover image, or `null` if none is set.
+    <ResponseField name="coverKey" type="string | null" required>
+      Storage key or URL for the event's cover image, or `null` if none is set.
     </ResponseField>
 
     <ResponseField name="capacity" type="number | null" required>
       Maximum number of attendees, or `null` if there is no capacity limit.
     </ResponseField>
 
-    <ResponseField name="isFree" type="boolean" required>
-      `true` if the event is free to attend.
+    <ResponseField name="startsAt" type="string" required>
+      ISO 8601 UTC datetime of when the event begins or began.
     </ResponseField>
 
-    <ResponseField name="viewerRegistered" type="boolean" required>
-      `true` if the authenticated user is registered for this event. Always `false` when no valid Bearer token is provided, or for past events.
+    <ResponseField name="endsAt" type="string" required>
+      ISO 8601 UTC datetime of when the event ends or ended.
+    </ResponseField>
+
+    <ResponseField name="joinUrl" type="string | null" required>
+      A direct join link for online or hybrid events. Populated only when the authenticated user is already registered for the event. `null` for unauthenticated requests, unregistered users, and in-person events.
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -122,13 +122,13 @@ async function getEventDetail(slug: string, token?: string) {
     "title": "NACOS Dev Bootcamp — Web Track",
     "slug": "nacos-dev-bootcamp-web-track-2025",
     "description": "<p>A two-day intensive bootcamp covering modern frontend development with React and TypeScript. Open to all 100–300 level students.</p><p>Topics include: component design, state management, accessibility, and deploying to Vercel.</p>",
+    "mode": "PHYSICAL",
     "location": "NACOS Lab, Faculty of Technology, OAU Ile-Ife",
-    "startDate": "2025-05-20T09:00:00Z",
-    "endDate": "2025-05-21T17:00:00Z",
-    "coverImage": "https://cdn.nacosoau.org/images/bootcamp-web-2025.jpg",
+    "coverKey": "covers/bootcamp-web-2025.jpg",
     "capacity": 60,
-    "isFree": true,
-    "viewerRegistered": true
+    "startsAt": "2025-05-20T09:00:00Z",
+    "endsAt": "2025-05-21T17:00:00Z",
+    "joinUrl": null
   }
 }
 ```
@@ -137,10 +137,10 @@ async function getEventDetail(slug: string, token?: string) {
 
 ### Notable Error Cases
 
-| HTTP Status | `code`           | Cause                                                                                     |
-| ----------- | ---------------- | ----------------------------------------------------------------------------------------- |
-| `404`       | `NOT_FOUND`      | No event exists with the given slug. The event may have been deleted or the slug may be misspelled. |
-| `500`       | `INTERNAL_ERROR` | Unexpected server error. Retry with exponential back-off.                                 |
+| HTTP Status | `code`        | Cause                                                                                                    |
+| ----------- | ------------- | -------------------------------------------------------------------------------------------------------- |
+| `404`       | `NOT_FOUND`   | No event exists with the given slug. The event may have been removed or the slug may be misspelled.      |
+| `500`       | `INTERNAL`    | Unexpected server error. Retry with exponential back-off.                                                |
 
 <Note>
   Event slugs are stable and will not change after an event is published. You can safely use them as canonical URL segments (e.g. `/events/nacos-dev-bootcamp-web-track-2025`) in your frontend router.

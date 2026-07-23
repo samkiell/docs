@@ -1,14 +1,14 @@
 ---
-title: "Verify Student Matric Numbers with NACOS OAU API"
+title: "Student Matric Number Verification via NACOS OAU API"
 sidebarTitle: "Matric Verification"
-description: "Let NACOS members self-verify their student status by matching their matric number against the official roster using POST /v1/me/verify-matric."
+description: "Self-verify student status by submitting matric number, department, and level to POST /v1/me/verify-matric for instant NACOS OAU account verification."
 ---
 
 Matric verification is the process by which NACOS OAU members confirm their identity as current or former OAU students. When a user successfully verifies, their account state transitions from `UNVERIFIED` to `VERIFIED`, their `blueTick` flag is set to `true`, and they gain the ability to author and submit blog posts on the platform. Because the check runs entirely server-side against a pre-uploaded roster, no manual admin approval is needed — the user gets an immediate result.
 
 ## How Verification Works
 
-The server holds a roster of valid matric numbers uploaded by a NACOS admin. When a user submits their matric number, the API checks it against that roster. If it matches, the user's state is promoted to `VERIFIED`. If it does not match — because the number is wrong, misspelled, or simply not on the current roster — the API returns an error and the user remains `UNVERIFIED`.
+The server holds a roster of valid student records uploaded by a NACOS admin. When a user submits their matric number, department, and level, the API checks all three against that roster for the current academic session. If all three match, the user's state is promoted to `VERIFIED`. If they do not match — because any of the values are wrong, misspelled, or simply not on the current roster — the API returns an error and the user remains `UNVERIFIED`.
 
 <Steps>
   <Step title="User sets their matric number">
@@ -22,16 +22,16 @@ The server holds a roster of valid matric numbers uploaded by a NACOS admin. Whe
     ```
   </Step>
 
-  <Step title="User submits their matric number for verification">
-    Call `POST /v1/me/verify-matric` with the matric number in the request body. Even though the number is already on the profile, you must include it explicitly in this request as a confirmation step.
+  <Step title="User submits their details for verification">
+    Call `POST /v1/me/verify-matric` with the matric number, department ID, and academic level in the request body. All three fields are required and must match the student roster exactly.
   </Step>
 
   <Step title="API checks against the roster">
-    The server compares the submitted matric number against the admin-uploaded student roster. The match is performed server-side — you do not need to fetch or expose the roster on the client.
+    The server compares all three submitted values against the admin-uploaded student roster for the current academic session. The match is performed server-side — you do not need to fetch or expose the roster on the client.
   </Step>
 
   <Step title="State transitions to VERIFIED">
-    On a successful match, the API updates the user's state to `VERIFIED` and sets `blueTick: true`. Re-fetch `GET /v1/me` to reflect this change in your UI.
+    On a successful match, the API updates the user's state to `VERIFIED`. Re-fetch `GET /v1/me` to reflect this change in your UI — the response will show `user.state: "VERIFIED"` and `blueTick: true`.
   </Step>
 </Steps>
 
@@ -42,12 +42,20 @@ The server holds a roster of valid matric numbers uploaded by a NACOS admin. Whe
 ### Request
 
 <ParamField body="matricNumber" type="string" required>
-  The student matric number to verify against the official NACOS OAU roster. This must exactly match the format on the roster (e.g. `ENG/2020/001`).
+  The student matric number to verify against the official NACOS OAU roster (e.g. `ENG/2020/001`).
+</ParamField>
+
+<ParamField body="departmentId" type="string" required>
+  The ID of the student's department. Must match the value on the roster exactly. Obtain valid department IDs from your departments listing endpoint.
+</ParamField>
+
+<ParamField body="level" type="number" required>
+  The student's current academic level (e.g. `400`). Must match the value on the roster for the current session.
 </ParamField>
 
 <CodeGroup>
 ```ts Request
-const res = await fetch("https://api.nacsoau.com.ng/v1/me/verify-matric", {
+const res = await fetch("https://api.nacosau.com.ng/v1/me/verify-matric", {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
@@ -55,6 +63,8 @@ const res = await fetch("https://api.nacsoau.com.ng/v1/me/verify-matric", {
   },
   body: JSON.stringify({
     matricNumber: "ENG/2020/001",
+    departmentId: "dept_computer_science",
+    level: 400,
   }),
 });
 
@@ -63,30 +73,15 @@ const data = await res.json();
 
 ```json Success Response (200 OK)
 {
-  "user": {
-    "id": "usr_01j9z3kx2p4q8r7t6y5w",
-    "email": "john.doe@student.oauife.edu.ng",
-    "role": "STUDENT",
-    "state": "VERIFIED",
-    "emailVerified": true
-  },
-  "profile": {
-    "displayName": "John Doe",
-    "matricNumber": "ENG/2020/001",
-    "level": 400,
-    "departmentId": "dept_computer_science",
-    "photoKey": null,
-    "bio": null,
-    "socials": {},
-    "hideMatric": false,
-    "hideEmail": false,
-    "hideLevel": false
-  },
-  "blueTick": true,
-  "unreadNotifications": 0
+  "ok": true,
+  "data": {
+    "state": "VERIFIED"
+  }
 }
 ```
 </CodeGroup>
+
+After a successful verification response, call `GET /v1/me` to retrieve the updated `MeView` — the `user.state` will be `"VERIFIED"` and `blueTick` will be `true`.
 
 ---
 
@@ -95,19 +90,20 @@ const data = await res.json();
 The API returns a non-2xx status code when verification cannot be completed. Handle these cases explicitly so users understand what to do next.
 
 <Tabs>
-  <Tab title="Matric Not Found">
-    **Status:** `404 Not Found`
+  <Tab title="No Roster Match">
+    **Status:** `403 Forbidden`
 
-    The submitted matric number does not appear in the current roster. This could mean the number is incorrect, formatted differently from the roster, or the roster has not yet been updated to include it.
+    The submitted combination of matric number, department, and level does not appear in the current session's roster. This could mean one or more of the values are incorrect, formatted differently from the roster, or the roster has not yet been updated to include this student.
 
     ```json
     {
-      "error": "MATRIC_NOT_FOUND",
-      "message": "The matric number you provided was not found in the student roster."
+      "ok": false,
+      "code": "FORBIDDEN",
+      "message": "no matching NACOS roster entry"
     }
     ```
 
-    **What to show the user:** Ask them to double-check their matric number and try again. If the issue persists, they should contact a NACOS admin.
+    **What to show the user:** Ask them to double-check their matric number, department, and level, then try again. If the issue persists, they should contact a NACOS admin to confirm their details are on the current roster.
   </Tab>
 
   <Tab title="Already Verified">
@@ -117,7 +113,8 @@ The API returns a non-2xx status code when verification cannot be completed. Han
 
     ```json
     {
-      "error": "ALREADY_VERIFIED",
+      "ok": false,
+      "code": "CONFLICT",
       "message": "Your account is already verified."
     }
     ```
@@ -132,7 +129,8 @@ The API returns a non-2xx status code when verification cannot be completed. Han
 
     ```json
     {
-      "error": "ACCOUNT_SUSPENDED",
+      "ok": false,
+      "code": "FORBIDDEN",
       "message": "Your account has been suspended. Please contact a NACOS admin."
     }
     ```
@@ -186,7 +184,7 @@ function AuthorBadge({ blueTick }: { blueTick: boolean }) {
 ```
 
 <Tip>
-  Only show the verification prompt when `user.state === 'UNVERIFIED'` **and** `profile.matricNumber` is non-null. If `profile.matricNumber` is `null`, prompt the user to update their profile first — directing them straight to the verification flow when they haven't set a matric number yet will only cause a confusing `404` error.
+  Only show the verification prompt when `user.state === 'UNVERIFIED'` **and** `profile.matricNumber` is non-null. If `profile.matricNumber` is `null`, prompt the user to update their profile first — directing them straight to the verification flow when they haven't set a matric number yet will result in a failed request.
 
   ```ts
   const shouldShowVerifyPrompt =

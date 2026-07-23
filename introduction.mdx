@@ -60,11 +60,7 @@ Every feature endpoint is prefixed with `/v1`, so a full request path looks like
 https://api.nacos.oauife.edu.ng/v1/events/upcoming
 ```
 
-During local development you can point your client at the dev server instead:
-
-```
-http://localhost:4000
-```
+During local development you can point your client at your locally running API server instead. Check your project's setup instructions for the correct local base URL.
 
 <Note>
   The API version is embedded in the URL path (currently `v1`). When breaking changes are introduced in a future version, a new prefix (e.g. `/v2`) will be introduced alongside the existing one, giving you time to migrate without downtime.

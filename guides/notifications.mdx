@@ -1,7 +1,7 @@
 ---
-title: "In-App Notifications Feed for NACOS OAU Members"
+title: "NACOS OAU In-App Notification Feed for Platform Members"
 sidebarTitle: "Notifications"
-description: "Fetch, display, and mark as read in-app notifications for authenticated users — including blog activity and platform updates."
+description: "Fetch, display, and mark as read in-app notifications for authenticated NACOS OAU users — including blog activity and platform updates."
 ---
 
 The NACOS OAU platform sends in-app notifications to members when things happen that are relevant to them — for example, when a submitted blog post is approved or rejected, or when there are notable platform events. Your frontend is responsible for surfacing these notifications through a bell icon badge and a notification feed, keeping members informed without requiring them to poll for updates manually.
@@ -10,9 +10,10 @@ The NACOS OAU platform sends in-app notifications to members when things happen 
 
 Notifications are created automatically by the platform in response to events. Common triggers include:
 
-- **Blog post approved** — a submitted post passed admin review and is now published.
+- **Blog post published** — a submitted post passed admin review and is now live.
+- **Blog post changes requested** — revisions are required before a post can be approved.
 - **Blog post rejected** — a submitted post was declined, typically with a reason.
-- **General platform updates** — announcements or activity from NACOS administrators.
+- **Blog post unpublished** — a previously live post has been taken down.
 
 Each notification has a read/unread state that your UI should reflect. The total count of unread notifications is available as `unreadNotifications` in the `MeView` object returned by `GET /v1/me`.
 
@@ -20,15 +21,12 @@ Each notification has a read/unread state that your UI should reflect. The total
 
 ## Fetching Notifications
 
-Call `GET /v1/me/notifications` to retrieve the paginated list of notifications for the authenticated user. Pass `page` and `pageSize` as query parameters to control pagination.
+Call `GET /v1/me/notifications` to retrieve the list of recent notifications for the authenticated user. The response is an `ApiSuccess` envelope whose `data` field is an array of notification objects.
 
 <CodeGroup>
 ```ts Request
-const page = 1;
-const pageSize = 20;
-
 const res = await fetch(
-  `https://api.nacsoau.com.ng/v1/me/notifications?page=${page}&pageSize=${pageSize}`,
+  "https://api.nacosau.com.ng/v1/me/notifications",
   {
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -36,46 +34,35 @@ const res = await fetch(
   }
 );
 
-const data = await res.json();
+const { data: notifications } = await res.json();
 ```
 
 ```json Response
 {
-  "notifications": [
+  "ok": true,
+  "data": [
     {
       "id": "notif_01jaz7mx3p9q2r8t5y4w",
-      "title": "Blog post approved",
-      "message": "Your post \"Getting Started with Git\" has been approved and is now live.",
-      "read": false,
+      "kind": "BLOG_STATE_CHANGE",
+      "title": "Your post is live",
+      "body": null,
+      "link": "/blogs/getting-started-with-git",
+      "readAt": null,
       "createdAt": "2024-11-15T10:32:00.000Z"
     },
     {
       "id": "notif_01jaz6nk1r7p4q9t3w2y",
-      "title": "Blog post rejected",
-      "message": "Your post \"My OAU Experience\" was not approved. Reason: Content needs more detail.",
-      "read": true,
+      "kind": "BLOG_STATE_CHANGE",
+      "title": "Changes requested on your post",
+      "body": "Please add more detail to the introduction section.",
+      "link": "/blogs/my-oau-experience",
+      "readAt": "2024-11-14T09:00:00.000Z",
       "createdAt": "2024-11-13T08:15:00.000Z"
     }
-  ],
-  "pagination": {
-    "page": 1,
-    "pageSize": 20,
-    "total": 2,
-    "totalPages": 1
-  }
+  ]
 }
 ```
 </CodeGroup>
-
-### Pagination Parameters
-
-<ParamField query="page" type="number">
-  The page number to retrieve. Defaults to `1`.
-</ParamField>
-
-<ParamField query="pageSize" type="number">
-  The number of notifications per page. Defaults to `20`.
-</ParamField>
 
 ### Notification Object Fields
 
@@ -83,16 +70,24 @@ const data = await res.json();
   Unique identifier for the notification. Use this when marking a single notification as read.
 </ResponseField>
 
+<ResponseField name="kind" type="string">
+  The category of event that triggered the notification. For blog-related events, this is `"BLOG_STATE_CHANGE"`.
+</ResponseField>
+
 <ResponseField name="title" type="string">
   Short heading for the notification, suitable for display in a compact list item.
 </ResponseField>
 
-<ResponseField name="message" type="string">
-  The full notification text. May include context such as the blog post title or a rejection reason.
+<ResponseField name="body" type="string | null">
+  Additional context for the notification — for example, the reason a blog post was rejected or changes were requested. `null` when no extra detail is available.
 </ResponseField>
 
-<ResponseField name="read" type="boolean">
-  `true` if the user has already read this notification, `false` if it is unread.
+<ResponseField name="link" type="string | null">
+  A relative URL to the relevant resource, such as the blog post the notification concerns. `null` if no specific resource applies.
+</ResponseField>
+
+<ResponseField name="readAt" type="string | null">
+  ISO 8601 timestamp of when the user read this notification, or `null` if it is still unread. Use `readAt !== null` to determine whether a notification has been read.
 </ResponseField>
 
 <ResponseField name="createdAt" type="string (ISO 8601)">
@@ -103,10 +98,10 @@ const data = await res.json();
 
 ## Showing the Unread Count
 
-Rather than counting unread items from the notifications list yourself, use the `unreadNotifications` field from `GET /v1/me`. This value is always accurate and is cheaply available alongside all other session data you already fetch on load.
+Rather than scanning the notifications array yourself, use the `unreadNotifications` field from `GET /v1/me`. This value is always accurate and is cheaply available alongside all other session data you already fetch on load.
 
 ```ts
-const me = await fetchCurrentUser(accessToken);
+const { data: me } = await fetchCurrentUser(accessToken);
 
 // Render a badge on your notification bell icon
 const unreadCount = me.unreadNotifications; // e.g. 3
@@ -120,14 +115,14 @@ const unreadCount = me.unreadNotifications; // e.g. 3
 
 ## Marking a Single Notification as Read
 
-Call `PATCH /v1/me/notifications/:id/read` to mark one specific notification as read. This is useful when a user opens or clicks on an individual notification.
+Call `PATCH /v1/me/notifications/:id/read` to mark one specific notification as read. This is useful when a user opens or clicks on an individual notification. The response returns the updated notification object with `readAt` populated.
 
 <CodeGroup>
 ```ts Request
 const notificationId = "notif_01jaz7mx3p9q2r8t5y4w";
 
 const res = await fetch(
-  `https://api.nacsoau.com.ng/v1/me/notifications/${notificationId}/read`,
+  `https://api.nacosau.com.ng/v1/me/notifications/${notificationId}/read`,
   {
     method: "PATCH",
     headers: {
@@ -145,8 +140,16 @@ if (res.ok) {
 
 ```json Response (200 OK)
 {
-  "id": "notif_01jaz7mx3p9q2r8t5y4w",
-  "read": true
+  "ok": true,
+  "data": {
+    "id": "notif_01jaz7mx3p9q2r8t5y4w",
+    "kind": "BLOG_STATE_CHANGE",
+    "title": "Your post is live",
+    "body": null,
+    "link": "/blogs/getting-started-with-git",
+    "readAt": "2024-11-15T11:00:00.000Z",
+    "createdAt": "2024-11-15T10:32:00.000Z"
+  }
 }
 ```
 </CodeGroup>
@@ -155,12 +158,12 @@ if (res.ok) {
 
 ## Marking All Notifications as Read
 
-Call `POST /v1/me/notifications/read-all` to mark every unread notification as read in one go. Use this for a "Mark all as read" button in your notification panel.
+Call `POST /v1/me/notifications/read-all` to mark every unread notification as read in one go. Use this for a "Mark all as read" button in your notification panel. The response reports how many notifications were updated.
 
 <CodeGroup>
 ```ts Request
 const res = await fetch(
-  "https://api.nacsoau.com.ng/v1/me/notifications/read-all",
+  "https://api.nacosau.com.ng/v1/me/notifications/read-all",
   {
     method: "POST",
     headers: {
@@ -178,7 +181,10 @@ if (res.ok) {
 
 ```json Response (200 OK)
 {
-  "updatedCount": 3
+  "ok": true,
+  "data": {
+    "updated": 3
+  }
 }
 ```
 </CodeGroup>
@@ -212,11 +218,11 @@ Follow this sequence when the user opens the notification panel:
 
 <Steps>
   <Step title="Open the panel and load notifications">
-    Call `GET /v1/me/notifications?page=1&pageSize=20` when the panel opens. Display a loading skeleton while the request is in flight.
+    Call `GET /v1/me/notifications` when the panel opens. Display a loading skeleton while the request is in flight.
   </Step>
 
   <Step title="Render unread items prominently">
-    Use the `read` field on each notification to style unread items differently — a bold title, a coloured dot, or a highlighted background row all work well.
+    Use the `readAt` field on each notification to style unread items differently — a bold title, a coloured dot, or a highlighted background row all work well. A notification is unread when `readAt` is `null`.
   </Step>
 
   <Step title="Mark as read on interaction">
@@ -228,13 +234,13 @@ Follow this sequence when the user opens the notification panel:
 
     ```ts
     async function handleMarkAllRead() {
-      await fetch("https://api.nacsoau.com.ng/v1/me/notifications/read-all", {
+      await fetch("https://api.nacosau.com.ng/v1/me/notifications/read-all", {
         method: "POST",
         headers: { Authorization: `Bearer ${accessToken}` },
       });
 
       // Refresh session data so badge count resets
-      const me = await fetchCurrentUser(accessToken);
+      const { data: me } = await fetchCurrentUser(accessToken);
       setUnreadCount(me.unreadNotifications); // Will be 0
     }
     ```

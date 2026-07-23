@@ -1,16 +1,16 @@
 ---
 title: "Author Blogs — Create, Edit, and Submit Blog Posts"
 sidebarTitle: "My Blogs"
-description: "List your own blog posts (drafts and published), create a new draft, update an existing draft, or submit a post for editorial review to get it published on NACOS."
+description: "List your blog posts, create a draft, update an existing one, or submit for editorial review. All authoring actions require a verified NACOS account."
 ---
 
-The author blog endpoints let authenticated users manage their own blog content end-to-end. A post starts life as a `DRAFT`, can be iteratively updated, and is then submitted for editorial review with a single call. Reviewers will move it to `PUBLISHED` or `REJECTED`; a rejected post can be revised and resubmitted. These endpoints only surface posts belonging to the authenticated user — viewing all published posts across the platform uses a separate public blog API. Submitting for review requires a **verified** account (`blueTick: true`).
+The author blog endpoints let authenticated users manage their own blog content end-to-end. A post starts life as a `DRAFT`, can be iteratively updated, and is then submitted for editorial review with a single call. Reviewers will move it to `PUBLISHED` or `CHANGES_REQUESTED`; a post sent back for changes can be revised and resubmitted. These endpoints only surface posts belonging to the authenticated user — viewing all published posts across the platform uses a separate public blog API. Creating, updating, and submitting posts all require a **verified** account (`blueTick: true`).
 
 ---
 
 ## `GET /v1/me/blogs` — List Own Blog Posts
 
-Returns a paginated list of all blog posts authored by the authenticated user, including drafts, pending, published, and rejected posts.
+Returns all blog posts authored by the authenticated user, including drafts, pending, published, and posts sent back for changes. No pagination parameters are accepted — all posts are returned in a single array.
 
 ### Authorization
 
@@ -18,21 +18,15 @@ Returns a paginated list of all blog posts authored by the authenticated user, i
 Authorization: Bearer <nacos_jwt>
 ```
 
-### Query Parameters
+### Request Parameters
 
-<ParamField query="page" type="number">
-  Page number to retrieve. Defaults to `1`.
-</ParamField>
-
-<ParamField query="pageSize" type="number">
-  Number of posts per page. Defaults to `20`. Maximum `100`.
-</ParamField>
+This endpoint takes no query parameters and no request body.
 
 ### Request Example
 
 ```typescript
 const response = await fetch(
-  "https://api.nacos.oau.edu.ng/v1/me/blogs?page=1&pageSize=20",
+  "https://api.nacos.oau.edu.ng/v1/me/blogs",
   {
     method: "GET",
     headers: {
@@ -46,8 +40,8 @@ const result = await response.json();
 if (!result.ok) {
   console.error(`[${result.code}] ${result.message}`);
 } else {
-  const { items, total, totalPages } = result.data;
-  console.log(`${total} total posts across ${totalPages} page(s)`);
+  const posts = result.data;
+  console.log(`${posts.length} total post(s)`);
 }
 ```
 
@@ -61,54 +55,64 @@ if (!result.ok) {
   Unique identifier for this request.
 </ResponseField>
 
-<ResponseField name="data" type="object">
-  Paginated list of the user's blog posts.
+<ResponseField name="data" type="array">
+  Array of all blog post objects belonging to the authenticated user.
 
-  <Expandable title="data fields">
-    <ResponseField name="items" type="array">
-      Array of blog post summary objects.
-
-      <Expandable title="blog post summary object">
-        <ResponseField name="id" type="string">
-          Unique blog post ID.
-        </ResponseField>
-
-        <ResponseField name="title" type="string">
-          The post title.
-        </ResponseField>
-
-        <ResponseField name="slug" type="string">
-          URL-safe slug derived from the title, used to construct public post URLs.
-        </ResponseField>
-
-        <ResponseField name="status" type="string">
-          Current editorial status. One of `DRAFT`, `PENDING`, `PUBLISHED`, `REJECTED`.
-        </ResponseField>
-
-        <ResponseField name="createdAt" type="string">
-          ISO 8601 UTC timestamp of when the draft was first created.
-        </ResponseField>
-
-        <ResponseField name="updatedAt" type="string">
-          ISO 8601 UTC timestamp of the most recent update.
-        </ResponseField>
-      </Expandable>
+  <Expandable title="blog post object">
+    <ResponseField name="id" type="string">
+      Unique blog post ID.
     </ResponseField>
 
-    <ResponseField name="total" type="number">
-      Total number of posts by this user.
+    <ResponseField name="slug" type="string">
+      URL-safe slug derived from the title, used to construct public post URLs.
     </ResponseField>
 
-    <ResponseField name="page" type="number">
-      Current page number.
+    <ResponseField name="title" type="string">
+      The post title.
     </ResponseField>
 
-    <ResponseField name="pageSize" type="number">
-      Items per page.
+    <ResponseField name="excerpt" type="string | null">
+      A short summary of the post, or `null` if not provided.
     </ResponseField>
 
-    <ResponseField name="totalPages" type="number">
-      Total number of pages.
+    <ResponseField name="bodyHtml" type="string">
+      The full HTML body content of the post.
+    </ResponseField>
+
+    <ResponseField name="coverKey" type="string | null">
+      Storage key for the post's cover image, or `null` if none set.
+    </ResponseField>
+
+    <ResponseField name="category" type="string">
+      The post's category. One of `TECH`, `CAMPUS_LIFE`, `OPINION`, `TUTORIAL`, `EVENT_RECAP`, `ANNOUNCEMENT`.
+    </ResponseField>
+
+    <ResponseField name="tags" type="string[]">
+      Array of tag strings. Maximum of 3 tags.
+    </ResponseField>
+
+    <ResponseField name="status" type="string">
+      Current editorial status. One of `DRAFT`, `PENDING`, `PUBLISHED`, `CHANGES_REQUESTED`.
+    </ResponseField>
+
+    <ResponseField name="reviewNote" type="string | null">
+      Feedback from the reviewer, or `null`. Populated when status is `CHANGES_REQUESTED`.
+    </ResponseField>
+
+    <ResponseField name="readMinutes" type="number">
+      Estimated reading time in minutes, calculated automatically from the post content.
+    </ResponseField>
+
+    <ResponseField name="publishedAt" type="string | null">
+      ISO 8601 UTC timestamp of when the post was published, or `null` if not yet published.
+    </ResponseField>
+
+    <ResponseField name="createdAt" type="string">
+      ISO 8601 UTC timestamp of when the draft was first created.
+    </ResponseField>
+
+    <ResponseField name="updatedAt" type="string">
+      ISO 8601 UTC timestamp of the most recent update.
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -118,31 +122,41 @@ if (!result.ok) {
 ```json
 {
   "ok": true,
-  "requestId": "req_01hwzb g9vjrnnex5z0k6l4m8gb",
-  "data": {
-    "items": [
-      {
-        "id": "blog_01hwz2a1mbeki3o6p1b7c5d9er",
-        "title": "Getting Started with React",
-        "slug": "getting-started-with-react",
-        "status": "PUBLISHED",
-        "createdAt": "2026-05-10T08:00:00.000Z",
-        "updatedAt": "2026-05-15T14:30:00.000Z"
-      },
-      {
-        "id": "blog_01hwzb g9vjrnnex5z0k6l4m8gb",
-        "title": "Understanding Async/Await in JavaScript",
-        "slug": "understanding-async-await-javascript",
-        "status": "DRAFT",
-        "createdAt": "2026-05-27T10:00:00.000Z",
-        "updatedAt": "2026-05-27T10:00:00.000Z"
-      }
-    ],
-    "total": 2,
-    "page": 1,
-    "pageSize": 20,
-    "totalPages": 1
-  }
+  "requestId": "req_01hwzbg9vjrnnex5z0k6l4m8gb",
+  "data": [
+    {
+      "id": "blog_01hwz2a1mbeki3o6p1b7c5d9er",
+      "slug": "getting-started-with-react",
+      "title": "Getting Started with React",
+      "excerpt": "A beginner-friendly introduction to React.",
+      "bodyHtml": "<h2>Introduction</h2><p>React is a JavaScript library...</p>",
+      "coverKey": "covers/blog_01hwz2a1mbeki3o6p1b7c5d9er/hero.jpg",
+      "category": "TUTORIAL",
+      "tags": ["javascript", "react"],
+      "status": "PUBLISHED",
+      "reviewNote": null,
+      "readMinutes": 5,
+      "publishedAt": "2026-05-15T14:30:00.000Z",
+      "createdAt": "2026-05-10T08:00:00.000Z",
+      "updatedAt": "2026-05-15T14:30:00.000Z"
+    },
+    {
+      "id": "blog_01hwzbg9vjrnnex5z0k6l4m8gc",
+      "slug": "understanding-async-await-javascript",
+      "title": "Understanding Async/Await in JavaScript",
+      "excerpt": null,
+      "bodyHtml": "<h2>Introduction</h2><p>Async/await is syntactic sugar over Promises...</p>",
+      "coverKey": null,
+      "category": "TECH",
+      "tags": ["javascript", "async"],
+      "status": "DRAFT",
+      "reviewNote": null,
+      "readMinutes": 3,
+      "publishedAt": null,
+      "createdAt": "2026-05-27T10:00:00.000Z",
+      "updatedAt": "2026-05-27T10:00:00.000Z"
+    }
+  ]
 }
 ```
 
@@ -150,7 +164,7 @@ if (!result.ok) {
 
 ## `POST /v1/me/blogs` — Create a New Draft
 
-Creates a new blog post with `DRAFT` status. Drafts are private and only visible to the author until submitted and published.
+Creates a new blog post with `DRAFT` status. Drafts are private and only visible to the author until submitted and published. **Requires a verified account** (`blueTick: true`).
 
 ### Authorization
 
@@ -161,19 +175,27 @@ Authorization: Bearer <nacos_jwt>
 ### Request Body
 
 <ParamField body="title" type="string" required>
-  The title of the blog post.
+  The title of the blog post. Must be between 2 and 200 characters.
 </ParamField>
 
-<ParamField body="content" type="string" required>
-  The full body content of the blog post. Markdown is supported.
+<ParamField body="bodyHtml" type="string" required>
+  The full HTML body content of the blog post. Must not be empty.
+</ParamField>
+
+<ParamField body="category" type="string" required>
+  The category for this post. Must be one of: `TECH`, `CAMPUS_LIFE`, `OPINION`, `TUTORIAL`, `EVENT_RECAP`, `ANNOUNCEMENT`.
+</ParamField>
+
+<ParamField body="excerpt" type="string">
+  Optional short summary of the post. Maximum 500 characters.
+</ParamField>
+
+<ParamField body="coverKey" type="string">
+  Optional storage key for the post's cover image.
 </ParamField>
 
 <ParamField body="tags" type="string[]">
-  Optional array of tag strings to categorise the post, e.g. `["javascript", "web-development"]`.
-</ParamField>
-
-<ParamField body="coverImage" type="string">
-  Optional URL or storage key for the post's cover image.
+  Optional array of tag strings to categorise the post. Maximum of 3 tags, each up to 40 characters (e.g. `["javascript", "web-development"]`).
 </ParamField>
 
 ### Request Example
@@ -187,9 +209,10 @@ const response = await fetch("https://api.nacos.oau.edu.ng/v1/me/blogs", {
   },
   body: JSON.stringify({
     title: "Understanding Async/Await in JavaScript",
-    content: "## Introduction\n\nAsync/await is syntactic sugar over Promises...",
-    tags: ["javascript", "async", "web-development"],
-    coverImage: "https://cdn.nacos.oau.edu.ng/covers/async-await.jpg",
+    bodyHtml: "<h2>Introduction</h2><p>Async/await is syntactic sugar over Promises...</p>",
+    category: "TECH",
+    excerpt: "A deep dive into async/await and how it simplifies asynchronous code.",
+    tags: ["javascript", "async"],
   }),
 });
 
@@ -198,13 +221,14 @@ const result = await response.json();
 if (!result.ok) {
   console.error(`[${result.code}] ${result.message}`);
 } else {
+  // result.data is the full blog post object; HTTP status is 201 Created
   console.log("Draft created with ID:", result.data.id);
 }
 ```
 
 ### Response Fields
 
-Returns the newly created blog post object.
+Returns `201 Created` with the newly created blog post object.
 
 <ResponseField name="ok" type="boolean">
   Always `true` on success.
@@ -215,21 +239,7 @@ Returns the newly created blog post object.
 </ResponseField>
 
 <ResponseField name="data" type="object">
-  The full blog post object.
-
-  <Expandable title="data fields">
-    <ResponseField name="id" type="string">
-      Unique blog post ID.
-    </ResponseField>
-    <ResponseField name="title" type="string">The post title.</ResponseField>
-    <ResponseField name="slug" type="string">Auto-generated URL-safe slug.</ResponseField>
-    <ResponseField name="content" type="string">The full post content.</ResponseField>
-    <ResponseField name="tags" type="string[]">Array of tags.</ResponseField>
-    <ResponseField name="coverImage" type="string | null">Cover image URL or storage key.</ResponseField>
-    <ResponseField name="status" type="string">`"DRAFT"` for newly created posts.</ResponseField>
-    <ResponseField name="createdAt" type="string">ISO 8601 UTC creation timestamp.</ResponseField>
-    <ResponseField name="updatedAt" type="string">ISO 8601 UTC last-updated timestamp.</ResponseField>
-  </Expandable>
+  The full blog post object. Same shape as items in the list response.
 </ResponseField>
 
 ### Response Example
@@ -237,15 +247,20 @@ Returns the newly created blog post object.
 ```json
 {
   "ok": true,
-  "requestId": "req_01hwzc h0wksoofx6a1l7m5n9hc",
+  "requestId": "req_01hwzch0wksoofx6a1l7m5n9hc",
   "data": {
-    "id": "blog_01hwzc h0wksoofx6a1l7m5n9hc",
-    "title": "Understanding Async/Await in JavaScript",
+    "id": "blog_01hwzch0wksoofx6a1l7m5n9hc",
     "slug": "understanding-async-await-javascript",
-    "content": "## Introduction\n\nAsync/await is syntactic sugar over Promises...",
-    "tags": ["javascript", "async", "web-development"],
-    "coverImage": "https://cdn.nacos.oau.edu.ng/covers/async-await.jpg",
+    "title": "Understanding Async/Await in JavaScript",
+    "excerpt": "A deep dive into async/await and how it simplifies asynchronous code.",
+    "bodyHtml": "<h2>Introduction</h2><p>Async/await is syntactic sugar over Promises...</p>",
+    "coverKey": null,
+    "category": "TECH",
+    "tags": ["javascript", "async"],
     "status": "DRAFT",
+    "reviewNote": null,
+    "readMinutes": 3,
+    "publishedAt": null,
     "createdAt": "2026-05-28T12:00:00.000Z",
     "updatedAt": "2026-05-28T12:00:00.000Z"
   }
@@ -256,7 +271,7 @@ Returns the newly created blog post object.
 
 ## `PATCH /v1/me/blogs/:id` — Update a Draft
 
-Updates an existing draft blog post. Only posts with `DRAFT` or `REJECTED` status can be edited — attempting to edit a `PENDING` or `PUBLISHED` post returns an error. All fields are optional; only supplied fields are updated.
+Updates an existing blog post. Only posts with `DRAFT` or `CHANGES_REQUESTED` status can be edited — attempting to edit a `PENDING` or `PUBLISHED` post returns an error. All fields are optional; only supplied fields are updated. **Requires a verified account**.
 
 ### Authorization
 
@@ -273,25 +288,33 @@ Authorization: Bearer <nacos_jwt>
 ### Request Body
 
 <ParamField body="title" type="string">
-  Updated title.
+  Updated title. Must be between 2 and 200 characters.
 </ParamField>
 
-<ParamField body="content" type="string">
-  Updated body content (Markdown supported).
+<ParamField body="bodyHtml" type="string">
+  Updated HTML body content. Must not be empty if provided.
+</ParamField>
+
+<ParamField body="category" type="string">
+  Updated category. Must be one of: `TECH`, `CAMPUS_LIFE`, `OPINION`, `TUTORIAL`, `EVENT_RECAP`, `ANNOUNCEMENT`.
+</ParamField>
+
+<ParamField body="excerpt" type="string | null">
+  Updated excerpt. Pass `null` to clear.
+</ParamField>
+
+<ParamField body="coverKey" type="string | null">
+  Updated cover image storage key. Pass `null` to clear.
 </ParamField>
 
 <ParamField body="tags" type="string[]">
-  Replaces the entire tags array.
-</ParamField>
-
-<ParamField body="coverImage" type="string">
-  Updated cover image URL or storage key.
+  Replaces the entire tags array. Maximum of 3 tags.
 </ParamField>
 
 ### Request Example
 
 ```typescript
-const blogId = "blog_01hwzc h0wksoofx6a1l7m5n9hc";
+const blogId = "blog_01hwzch0wksoofx6a1l7m5n9hc";
 
 const response = await fetch(
   `https://api.nacos.oau.edu.ng/v1/me/blogs/${blogId}`,
@@ -302,8 +325,8 @@ const response = await fetch(
       "Authorization": `Bearer ${nacosJwt}`,
     },
     body: JSON.stringify({
-      content: "## Introduction\n\nAsync/await is syntactic sugar over Promises...\n\n## Updated Section\n\nNew content here.",
-      tags: ["javascript", "async", "web-development", "es2017"],
+      bodyHtml: "<h2>Introduction</h2><p>Async/await is syntactic sugar over Promises...</p><h2>Updated Section</h2><p>New content here.</p>",
+      tags: ["javascript", "async", "es2017"],
     }),
   }
 );
@@ -321,7 +344,7 @@ if (!result.ok) {
 
 ## `POST /v1/me/blogs/:id/submit` — Submit for Review
 
-Moves a `DRAFT` or `REJECTED` post to `PENDING` status, queuing it for editorial review. Once submitted, the post can no longer be edited until a reviewer acts on it.
+Moves a `DRAFT` or `CHANGES_REQUESTED` post to `PENDING` status, queuing it for editorial review. Once submitted, the post can no longer be edited until a reviewer acts on it.
 
 <Warning>
   This endpoint requires a **verified account**. If `blueTick` is `false`, the request will be rejected. Complete matric verification via `POST /v1/me/verify-matric` first.
@@ -346,7 +369,7 @@ No request body required.
 ### Request Example
 
 ```typescript
-const blogId = "blog_01hwzc h0wksoofx6a1l7m5n9hc";
+const blogId = "blog_01hwzch0wksoofx6a1l7m5n9hc";
 
 const response = await fetch(
   `https://api.nacos.oau.edu.ng/v1/me/blogs/${blogId}/submit`,
@@ -389,12 +412,20 @@ Returns the updated blog post object with `status: "PENDING"`.
 ```json
 {
   "ok": true,
-  "requestId": "req_01hwzd i1xluppgy7b2m8n6o0id",
+  "requestId": "req_01hwzdi1xluppgy7b2m8n6o0id",
   "data": {
-    "id": "blog_01hwzc h0wksoofx6a1l7m5n9hc",
-    "title": "Understanding Async/Await in JavaScript",
+    "id": "blog_01hwzch0wksoofx6a1l7m5n9hc",
     "slug": "understanding-async-await-javascript",
+    "title": "Understanding Async/Await in JavaScript",
+    "excerpt": "A deep dive into async/await and how it simplifies asynchronous code.",
+    "bodyHtml": "<h2>Introduction</h2><p>Async/await is syntactic sugar over Promises...</p>",
+    "coverKey": null,
+    "category": "TECH",
+    "tags": ["javascript", "async"],
     "status": "PENDING",
+    "reviewNote": null,
+    "readMinutes": 3,
+    "publishedAt": null,
     "createdAt": "2026-05-28T12:00:00.000Z",
     "updatedAt": "2026-05-28T13:45:00.000Z"
   }
@@ -405,10 +436,10 @@ Returns the updated blog post object with `status: "PENDING"`.
 
 ## Error Cases
 
-| HTTP Status | `code`             | Applies To       | Description                                                                                                   |
-|-------------|--------------------|------------------|---------------------------------------------------------------------------------------------------------------|
-| `401`       | `UNAUTHORIZED`     | All              | Missing or invalid JWT.                                                                                        |
-| `403`       | `FORBIDDEN`        | `submit`         | The user's account is not verified (`blueTick: false`). Verify matric first.                                  |
-| `404`       | `NOT_FOUND`        | `PATCH`, `submit`| No blog post with the given ID exists, or it does not belong to the authenticated user.                       |
-| `409`       | `CONFLICT`         | `PATCH`, `submit`| The post is in `PENDING` or `PUBLISHED` status and cannot be edited or re-submitted in its current state.     |
-| `422`       | `VALIDATION_ERROR` | `POST`, `PATCH`  | Required fields are missing or invalid. Check `details` for specific field errors.                            |
+| HTTP Status | `code`          | Applies To        | Description                                                                                                               |
+|-------------|-----------------|-------------------|---------------------------------------------------------------------------------------------------------------------------|
+| `401`       | `UNAUTHORIZED`  | All               | Missing or invalid JWT.                                                                                                    |
+| `403`       | `FORBIDDEN`     | All               | The user's account is not verified (`blueTick: false`). Complete matric verification first.                               |
+| `404`       | `NOT_FOUND`     | `PATCH`, `submit` | No blog post with the given ID exists, or it does not belong to the authenticated user.                                   |
+| `409`       | `CONFLICT`      | `PATCH`, `submit` | The post is in `PENDING` or `PUBLISHED` status and cannot be edited or re-submitted in its current state.                 |
+| `422`       | `VALIDATION`    | `POST`, `PATCH`   | Required fields are missing or invalid. Check `details` for specific field errors.                                        |

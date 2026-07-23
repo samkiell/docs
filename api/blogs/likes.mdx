@@ -1,5 +1,5 @@
 ---
-title: "Toggle Blog Post Like — NACOS OAU API Reference"
+title: "Toggle a Blog Post Like — NACOS OAU API Reference"
 sidebarTitle: "Likes"
 description: "Toggle a like on a blog post for the authenticated verified user. A second call removes the like. Returns the updated like state and total like count."
 ---
@@ -118,12 +118,12 @@ const handleLikeClick = async () => {
 
 ### Notable Error Cases
 
-| HTTP Status | `code`             | Cause                                                           |
-| ----------- | ------------------ | --------------------------------------------------------------- |
-| `401`       | `UNAUTHORIZED`     | No Bearer token provided, or the token is expired or invalid.   |
-| `403`       | `FORBIDDEN`        | The authenticated user's account is not yet verified.           |
-| `404`       | `NOT_FOUND`        | No published post exists with the given `id`.                   |
-| `500`       | `INTERNAL_ERROR`   | Unexpected server error. Retry with exponential back-off.       |
+| HTTP Status | `code`          | Cause                                                           |
+| ----------- | --------------- | --------------------------------------------------------------- |
+| `401`       | `UNAUTHORIZED`  | No Bearer token provided, or the token is expired or invalid.   |
+| `403`       | `FORBIDDEN`     | The authenticated user's account is not yet verified.           |
+| `404`       | `NOT_FOUND`     | No published post exists with the given `id`.                   |
+| `500`       | `INTERNAL`      | Unexpected server error. Retry with exponential back-off.       |
 
 <Tip>
   For the best user experience, apply an **optimistic update** — flip the like state and adjust the counter immediately in your UI, then revert if the API call fails. This avoids the perceptible delay of waiting for the network round-trip before showing feedback.

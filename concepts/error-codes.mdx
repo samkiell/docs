@@ -1,7 +1,7 @@
 ---
-title: "NACOS OAU API Error Codes and HTTP Status Mapping"
+title: "NACOS OAU API Error Codes and HTTP Status Reference"
 sidebarTitle: "Error Codes"
-description: "Reference all NACOS OAU API error codes, their HTTP status codes, and how to handle each in your frontend application gracefully."
+description: "Reference every NACOS OAU API error code, its HTTP status code, and how to handle each one gracefully in your frontend application."
 ---
 
 When a request fails, the NACOS OAU API always responds with the same error envelope — `ok: false`, a machine-readable `code` string, a human-readable `message`, and the omnipresent `requestId`. Your error-handling logic should always branch on `code`, not on the HTTP status code, because some codes carry extra context (like `VALIDATION` with field-level details) that a status number alone cannot convey.
@@ -59,9 +59,10 @@ function getFieldErrors(details: unknown): Record<string, string> {
   );
 }
 
+// nacosRequest and NacosApiError are defined in the Response Envelope guide
 // Example usage with a form
 try {
-  await nacosRequest("/v1/auth/register", { method: "POST", body: JSON.stringify(formData) });
+  await nacosRequest("/v1/auth/bootstrap", { method: "POST", body: JSON.stringify(formData) });
 } catch (err) {
   if (err instanceof NacosApiError && err.code === "VALIDATION") {
     const fieldErrors = getFieldErrors(err.details);

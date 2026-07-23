@@ -1,59 +1,62 @@
 ---
-title: "Display and Update User Profiles in NACOS OAU"
+title: "Fetch and Update Your NACOS OAU Profile and Account"
 sidebarTitle: "User Profiles"
-description: "Fetch the current user's account and profile data, complete profile setup, and update display name, bio, academic details, and privacy settings."
+description: "Fetch the current user's account and profile data, complete profile setup, and update display name, bio, socials, and privacy settings."
 ---
 
 The NACOS OAU API exposes a single `/v1/me` endpoint that returns everything your frontend needs about the currently authenticated user — their account state, profile details, email preferences, blue tick status, and unread notification count. From there, dedicated profile endpoints let you guide users through first-time setup and subsequent updates, including granular privacy controls.
 
 ## Fetching the Current User
 
-Call `GET /v1/me` after every login (and on app load) to hydrate your local state. The response is a `MeView` object that acts as the single source of truth for the authenticated session.
+Call `GET /v1/me` after every login (and on app load) to hydrate your local state. The response is an `ApiSuccess` envelope whose `data` field is a `MeView` object — the single source of truth for the authenticated session.
 
 <CodeGroup>
 ```ts Request
-const res = await fetch("https://api.nacsoau.com.ng/v1/me", {
+const res = await fetch("https://api.nacosau.com.ng/v1/me", {
   headers: {
     Authorization: `Bearer ${accessToken}`,
   },
 });
 
-const me = await res.json();
+const { data: me } = await res.json();
 ```
 
 ```json Response
 {
-  "user": {
-    "id": "usr_01j9z3kx2p4q8r7t6y5w",
-    "email": "john.doe@student.oauife.edu.ng",
-    "role": "STUDENT",
-    "state": "VERIFIED",
-    "emailVerified": true
-  },
-  "profile": {
-    "displayName": "John Doe",
-    "matricNumber": "ENG/2020/001",
-    "level": 400,
-    "departmentId": "dept_computer_science",
-    "photoKey": "avatars/usr_01j9z3kx2p4q8r7t6y5w.jpg",
-    "bio": "Final year computer science student and open-source enthusiast.",
-    "socials": {
-      "twitter": "https://twitter.com/johndoe",
-      "github": "https://github.com/johndoe"
+  "ok": true,
+  "data": {
+    "user": {
+      "id": "usr_01j9z3kx2p4q8r7t6y5w",
+      "email": "john.doe@student.oauife.edu.ng",
+      "role": "STUDENT",
+      "state": "VERIFIED",
+      "emailVerified": true
     },
-    "hideMatric": false,
-    "hideEmail": false,
-    "hideLevel": false
-  },
-  "emailPreference": {
-    "announcements": true,
-    "newsletter": true,
-    "eventReminders": true,
-    "blogActivity": true,
-    "unsubscribedAll": false
-  },
-  "blueTick": true,
-  "unreadNotifications": 3
+    "profile": {
+      "displayName": "John Doe",
+      "matricNumber": "ENG/2020/001",
+      "level": 400,
+      "departmentId": "dept_computer_science",
+      "photoKey": "avatars/usr_01j9z3kx2p4q8r7t6y5w.jpg",
+      "bio": "Final year computer science student and open-source enthusiast.",
+      "socials": {
+        "twitter": "https://twitter.com/johndoe",
+        "github": "https://github.com/johndoe"
+      },
+      "hideMatric": false,
+      "hideEmail": false,
+      "hideLevel": false
+    },
+    "emailPreference": {
+      "announcements": true,
+      "newsletter": true,
+      "eventReminders": true,
+      "blogActivity": true,
+      "unsubscribedAll": false
+    },
+    "blueTick": true,
+    "unreadNotifications": 3
+  }
 }
 ```
 </CodeGroup>
@@ -146,7 +149,7 @@ When a user logs in for the first time, `profile` will be `null`. You should rou
     After calling `GET /v1/me`, inspect the `profile` field. If it is `null`, redirect the user to your onboarding / profile-setup screen.
 
     ```ts
-    const me = await fetchCurrentUser(accessToken);
+    const { data: me } = await fetchCurrentUser(accessToken);
 
     if (me.profile === null) {
       router.push("/onboarding/profile");
@@ -155,15 +158,15 @@ When a user logs in for the first time, `profile` will be `null`. You should rou
   </Step>
 
   <Step title="Collect profile data">
-    Present a form that captures at minimum a `displayName`. All other fields are optional but recommended for a richer experience.
+    Present a form that captures `displayName`, `matricNumber`, `level`, and `departmentId` — all four are required for the initial profile. `bio` is optional.
   </Step>
 
   <Step title="Submit with POST /v1/me/profile">
-    Send the collected data as a JSON body.
+    Send the collected data as a JSON body. The response envelope wraps the updated `MeView` in `data`.
 
     <CodeGroup>
     ```ts Request
-    const res = await fetch("https://api.nacsoau.com.ng/v1/me/profile", {
+    const res = await fetch("https://api.nacosau.com.ng/v1/me/profile", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -175,40 +178,60 @@ When a user logs in for the first time, `profile` will be `null`. You should rou
         level: 400,
         departmentId: "dept_computer_science",
         bio: "Final year CS student.",
-        socials: {
-          github: "https://github.com/johndoe",
-        },
-        hideMatric: false,
-        hideEmail: false,
-        hideLevel: false,
       }),
     });
 
-    const updatedMe = await res.json();
+    const { data: updatedMe } = await res.json();
     ```
 
     ```json Response (200 OK)
     {
-      "user": { "...": "..." },
-      "profile": {
-        "displayName": "John Doe",
-        "matricNumber": "ENG/2020/001",
-        "level": 400,
-        "departmentId": "dept_computer_science",
-        "photoKey": null,
-        "bio": "Final year CS student.",
-        "socials": { "github": "https://github.com/johndoe" },
-        "hideMatric": false,
-        "hideEmail": false,
-        "hideLevel": false
-      },
-      "blueTick": false,
-      "unreadNotifications": 0
+      "ok": true,
+      "data": {
+        "user": { "...": "..." },
+        "profile": {
+          "displayName": "John Doe",
+          "matricNumber": "ENG/2020/001",
+          "level": 400,
+          "departmentId": "dept_computer_science",
+          "photoKey": null,
+          "bio": "Final year CS student.",
+          "socials": {},
+          "hideMatric": false,
+          "hideEmail": false,
+          "hideLevel": false
+        },
+        "emailPreference": { "...": "..." },
+        "blueTick": false,
+        "unreadNotifications": 0
+      }
     }
     ```
     </CodeGroup>
   </Step>
 </Steps>
+
+### Required Fields for POST /v1/me/profile
+
+<ParamField body="displayName" type="string" required>
+  The user's display name shown across the platform. Must be between 2 and 80 characters.
+</ParamField>
+
+<ParamField body="matricNumber" type="string" required>
+  The student's matric number. Must be between 5 and 20 characters and contain only letters, digits, and forward slashes (e.g. `ENG/2020/001`). Cannot be changed after the profile is created.
+</ParamField>
+
+<ParamField body="level" type="number" required>
+  Academic level. An integer between `100` and `600`.
+</ParamField>
+
+<ParamField body="departmentId" type="string" required>
+  Department identifier. Obtain valid IDs from your departments listing endpoint.
+</ParamField>
+
+<ParamField body="bio" type="string">
+  Optional short biography text for the user's public profile page. Maximum 500 characters.
+</ParamField>
 
 ---
 
@@ -216,9 +239,13 @@ When a user logs in for the first time, `profile` will be `null`. You should rou
 
 Use `PATCH /v1/me/profile` to update one or more profile fields after the initial setup. You only need to include the fields you want to change — any field you omit stays unchanged.
 
+<Note>
+  `matricNumber`, `level`, and `departmentId` cannot be changed via `PATCH /v1/me/profile` after the initial profile creation. To update those values, users should contact a NACOS administrator.
+</Note>
+
 <CodeGroup>
 ```ts Update display name and bio
-const res = await fetch("https://api.nacsoau.com.ng/v1/me/profile", {
+const res = await fetch("https://api.nacosau.com.ng/v1/me/profile", {
   method: "PATCH",
   headers: {
     "Content-Type": "application/json",
@@ -229,10 +256,12 @@ const res = await fetch("https://api.nacsoau.com.ng/v1/me/profile", {
     bio: "Software engineer and open-source contributor.",
   }),
 });
+
+const { data: updatedMe } = await res.json();
 ```
 
 ```ts Add a social link
-const res = await fetch("https://api.nacsoau.com.ng/v1/me/profile", {
+const res = await fetch("https://api.nacosau.com.ng/v1/me/profile", {
   method: "PATCH",
   headers: {
     "Content-Type": "application/json",
@@ -252,27 +281,15 @@ const res = await fetch("https://api.nacsoau.com.ng/v1/me/profile", {
 ### Accepted Fields
 
 <ParamField body="displayName" type="string">
-  The user's display name shown across the platform.
-</ParamField>
-
-<ParamField body="matricNumber" type="string | null">
-  The student's matric number. Set this before attempting matric verification.
-</ParamField>
-
-<ParamField body="level" type="number | null">
-  Academic level. One of `100`, `200`, `300`, `400`, `500`.
-</ParamField>
-
-<ParamField body="departmentId" type="string | null">
-  Department identifier. Obtain valid IDs from your departments listing endpoint.
+  The user's display name shown across the platform. Must be between 2 and 80 characters.
 </ParamField>
 
 <ParamField body="bio" type="string | null">
-  Short biography text for the user's public profile page.
+  Short biography text for the user's public profile page. Maximum 500 characters.
 </ParamField>
 
 <ParamField body="socials" type="Record<string, string>">
-  Map of social platform names to full URLs. Replaces the entire existing socials map on update — include all existing entries you want to keep.
+  Map of social platform names to full URLs. Keys must be 1–30 alphanumeric characters; a maximum of 20 links are allowed. Replaces the entire existing socials map on update — include all existing entries you want to keep.
 </ParamField>
 
 <ParamField body="hideMatric" type="boolean">
@@ -298,7 +315,7 @@ The three privacy flags — `hideMatric`, `hideEmail`, and `hideLevel` — contr
 
   ```ts
   // User toggled "Hide matric number"
-  await fetch("https://api.nacsoau.com.ng/v1/me/profile", {
+  await fetch("https://api.nacosau.com.ng/v1/me/profile", {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -344,21 +361,21 @@ function UserDisplayName({ me }: { me: MeView }) {
 
 ## Requesting Account Deletion
 
-Users can initiate a soft-delete of their account by calling `POST /v1/me/deletion-request`. This does not immediately delete the account — it flags it for removal and may trigger a confirmation email or admin review depending on your platform's policy.
+Users can initiate a soft-delete of their account by calling `POST /v1/me/deletion-request`. This does not immediately delete the account — it flags it for removal and revokes the user's active sessions. On success, the API returns `204 No Content` with no body.
 
 <Warning>
   This action is difficult to reverse. Present a confirmation dialog — ideally requiring the user to type their email address — before making this call.
 </Warning>
 
 ```ts
-const res = await fetch("https://api.nacsoau.com.ng/v1/me/deletion-request", {
+const res = await fetch("https://api.nacosau.com.ng/v1/me/deletion-request", {
   method: "POST",
   headers: {
     Authorization: `Bearer ${accessToken}`,
   },
 });
 
-if (res.ok) {
+if (res.status === 204) {
   // Log the user out and show a confirmation message
   clearSession();
   router.push("/goodbye");

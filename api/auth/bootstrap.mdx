@@ -1,5 +1,5 @@
 ---
-title: "Auth Bootstrap — Register a New NACOS Account"
+title: "Auth Bootstrap — Create Your NACOS OAU Student Account"
 sidebarTitle: "Bootstrap"
 description: "Exchange an Auth0 access token for a new NACOS OAU account. Call this once after a user's first Auth0 sign-in to provision their NACOS identity."
 ---
@@ -107,15 +107,15 @@ A successful `200 OK` response wraps the new user object in the standard envelop
 
 ### Error Cases
 
-| HTTP Status | `code`                | Description                                                                                     |
-|-------------|-----------------------|-------------------------------------------------------------------------------------------------|
-| `401`       | `UNAUTHORIZED`        | The `Authorization` header is missing, malformed, or the Auth0 token has expired or is invalid. |
-| `409`       | `CONFLICT`            | The email domain associated with this Auth0 account is not on the NACOS allow-list.             |
-| `422`       | `VALIDATION_ERROR`    | `displayName` failed validation — check the `details` field for the specific constraint violated. |
-| `429`       | `RATE_LIMITED`        | More than 20 requests were made from this IP in a 60-second window. Retry after the `Retry-After` header value. |
+| HTTP Status | `code`          | Description                                                                                     |
+|-------------|-----------------|-------------------------------------------------------------------------------------------------|
+| `401`       | `UNAUTHORIZED`  | The `Authorization` header is missing, malformed, or the Auth0 token has expired or is invalid. |
+| `403`       | `FORBIDDEN`     | The Auth0 token's email has not been verified by Auth0, or the email domain is not on the NACOS allow-list. |
+| `422`       | `VALIDATION`    | `displayName` failed validation — check the `details` field for the specific constraint violated. |
+| `429`       | `RATE_LIMITED`  | More than 20 requests were made from this IP in a 60-second window. Retry after the `Retry-After` header value. |
 
 <Note>
-  A `409 CONFLICT` on this endpoint means the user's email **domain** is not permitted, not that the account already exists. If you want to detect "already bootstrapped", check whether `GET /v1/me` returns a valid user before calling bootstrap — if it does, skip this call entirely.
+  Bootstrap is idempotent — if the same Auth0 account calls this endpoint a second time, the existing user record is returned rather than creating a duplicate or returning an error. To check whether a user is already bootstrapped before calling this endpoint, attempt `GET /v1/me` first; if it returns a valid user, skip bootstrap entirely.
 </Note>
 
 <Tip>

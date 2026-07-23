@@ -1,5 +1,5 @@
 ---
-title: "Understanding the NACOS OAU API Response Envelope"
+title: "NACOS OAU API Response Envelope: Structure and Usage"
 sidebarTitle: "Response Envelope"
 description: "Every NACOS OAU API response uses the same JSON envelope with ok, data, and requestId fields — making it easy to handle success and errors uniformly."
 ---
@@ -21,7 +21,7 @@ The envelope always contains an `ok` boolean as its first field. When `ok` is `t
 </ResponseField>
 
 <ResponseField name="requestId" type="string">
-  A unique identifier (ULID) for this request, mirrored from the `X-Request-Id` response header. Include this value in bug reports so the API team can trace the exact request in server logs.
+  A unique identifier for this request, mirrored from the `X-Request-Id` response header. Include this value in bug reports so the API team can trace the exact request in server logs.
 </ResponseField>
 
 **Example — a successful response:**
@@ -150,7 +150,7 @@ async function nacosRequest<T>(url: string, options?: RequestInit): Promise<T> {
 
 // Usage
 try {
-  const user = await nacosRequest<User>("/v1/auth/me");
+  const user = await nacosRequest<User>("/v1/me");
 } catch (err) {
   if (err instanceof NacosApiError && err.code === "UNAUTHORIZED") {
     // redirect to login
