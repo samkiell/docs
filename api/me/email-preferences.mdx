@@ -1,0 +1,227 @@
+---
+title: "Email Preferences — Get and Update Email Settings"
+sidebarTitle: "Email Prefs"
+description: "Retrieve or partially update the authenticated user's email notification preferences, including a master unsubscribe toggle that overrides all individual category settings."
+---
+
+Email preferences control which categories of email the platform sends to a user. Each preference is a simple boolean toggle. Changes take effect immediately — the next email dispatch will honour the updated settings. There is also a `unsubscribedAll` master switch; when it is `true`, the platform suppresses all non-essential emails regardless of how the individual category flags are set. The `GET` endpoint is useful for pre-filling a preferences form, and the `PATCH` endpoint accepts any subset of fields so you can update a single toggle without sending the full object.
+
+---
+
+## `GET /v1/me/email-preferences` — Get Email Preferences
+
+Returns the current email preference settings for the authenticated user.
+
+### Authorization
+
+```
+Authorization: Bearer <nacos_jwt>
+```
+
+### Request Parameters
+
+No query parameters or request body.
+
+### Request Example
+
+```typescript
+const response = await fetch(
+  "https://api.nacos.oau.edu.ng/v1/me/email-preferences",
+  {
+    method: "GET",
+    headers: {
+      "Authorization": `Bearer ${nacosJwt}`,
+    },
+  }
+);
+
+const result = await response.json();
+
+if (!result.ok) {
+  console.error(`[${result.code}] ${result.message}`);
+} else {
+  // Pre-fill your preferences form with result.data
+  console.log(result.data);
+}
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  Always `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  Unique identifier for this request.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The user's email preference settings.
+
+  <Expandable title="data fields">
+    <ResponseField name="announcements" type="boolean">
+      Whether the user receives emails for NACOS official announcements (e.g. event notices, important updates).
+    </ResponseField>
+
+    <ResponseField name="newsletter" type="boolean">
+      Whether the user receives the periodic NACOS newsletter.
+    </ResponseField>
+
+    <ResponseField name="eventReminders" type="boolean">
+      Whether the user receives reminder emails ahead of NACOS events they have expressed interest in.
+    </ResponseField>
+
+    <ResponseField name="blogActivity" type="boolean">
+      Whether the user receives emails about activity on their blog posts (e.g. approval, rejection, comments).
+    </ResponseField>
+
+    <ResponseField name="unsubscribedAll" type="boolean">
+      Master unsubscribe flag. When `true`, the user receives **no** marketing or notification emails from the platform, regardless of the other fields above.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hwz9e7thpllcv3x8i4j2k6ez",
+  "data": {
+    "announcements": true,
+    "newsletter": false,
+    "eventReminders": true,
+    "blogActivity": true,
+    "unsubscribedAll": false
+  }
+}
+```
+
+---
+
+## `PATCH /v1/me/email-preferences` — Update Email Preferences
+
+Partially updates the authenticated user's email preferences. Send only the fields you want to change — all omitted fields keep their current values.
+
+### Authorization
+
+```
+Authorization: Bearer <nacos_jwt>
+```
+
+### Request Body
+
+All fields are **optional**. Include at least one field.
+
+<ParamField body="announcements" type="boolean">
+  Set to `true` to opt in to announcement emails, `false` to opt out.
+</ParamField>
+
+<ParamField body="newsletter" type="boolean">
+  Set to `true` to opt in to the NACOS newsletter, `false` to opt out.
+</ParamField>
+
+<ParamField body="eventReminders" type="boolean">
+  Set to `true` to opt in to event reminder emails, `false` to opt out.
+</ParamField>
+
+<ParamField body="blogActivity" type="boolean">
+  Set to `true` to receive emails about blog post activity, `false` to opt out.
+</ParamField>
+
+<ParamField body="unsubscribedAll" type="boolean">
+  Set to `true` to stop **all** non-essential emails. Set back to `false` to re-enable emails according to the individual category settings.
+</ParamField>
+
+### Request Example
+
+```typescript
+// Turn off the newsletter and opt back in to event reminders
+const response = await fetch(
+  "https://api.nacos.oau.edu.ng/v1/me/email-preferences",
+  {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${nacosJwt}`,
+    },
+    body: JSON.stringify({
+      newsletter: false,
+      eventReminders: true,
+    }),
+  }
+);
+
+const result = await response.json();
+
+if (!result.ok) {
+  console.error(`[${result.code}] ${result.message}`);
+} else {
+  console.log("Preferences updated:", result.data);
+}
+```
+
+### Response Fields
+
+Returns the same shape as `GET /v1/me/email-preferences` — the full preference object after applying the update.
+
+<ResponseField name="ok" type="boolean">
+  Always `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  Unique identifier for this request.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The updated email preference settings.
+
+  <Expandable title="data fields">
+    <ResponseField name="announcements" type="boolean">
+      Updated opt-in status for announcement emails.
+    </ResponseField>
+
+    <ResponseField name="newsletter" type="boolean">
+      Updated opt-in status for newsletter emails.
+    </ResponseField>
+
+    <ResponseField name="eventReminders" type="boolean">
+      Updated opt-in status for event reminder emails.
+    </ResponseField>
+
+    <ResponseField name="blogActivity" type="boolean">
+      Updated opt-in status for blog activity emails.
+    </ResponseField>
+
+    <ResponseField name="unsubscribedAll" type="boolean">
+      Updated master unsubscribe flag.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hwza f8uiqmmcw4y9j5k3l7fa",
+  "data": {
+    "announcements": true,
+    "newsletter": false,
+    "eventReminders": true,
+    "blogActivity": true,
+    "unsubscribedAll": false
+  }
+}
+```
+
+### Error Cases
+
+| HTTP Status | `code`             | Description                                                                    |
+|-------------|--------------------|--------------------------------------------------------------------------------|
+| `401`       | `UNAUTHORIZED`     | Missing or invalid JWT.                                                        |
+| `422`       | `VALIDATION_ERROR` | A supplied field is not a boolean, or no valid fields were included in the body. |
+
+<Warning>
+  Setting `unsubscribedAll` to `true` does **not** change the values of the individual preference fields — it acts as a runtime override. If the user later sets `unsubscribedAll` back to `false`, their individual preferences will resume exactly as they were before the master unsubscribe was applied.
+</Warning>

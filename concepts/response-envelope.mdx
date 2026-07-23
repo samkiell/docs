@@ -1,0 +1,169 @@
+---
+title: "Understanding the NACOS OAU API Response Envelope"
+sidebarTitle: "Response Envelope"
+description: "Every NACOS OAU API response uses the same JSON envelope with ok, data, and requestId fields — making it easy to handle success and errors uniformly."
+---
+
+Every response from the NACOS OAU API — regardless of endpoint, HTTP method, or status code — is wrapped in the same JSON envelope. This consistent structure means you can write a single response-handling utility and reuse it across your entire frontend, instead of writing bespoke parsing logic for each endpoint.
+
+## The envelope pattern
+
+The envelope always contains an `ok` boolean as its first field. When `ok` is `true`, the response was successful and the payload lives under `data`. When `ok` is `false`, the response is an error and the envelope instead carries a `code`, a human-readable `message`, and an optional `details` field. Both shapes also include a `requestId` that uniquely identifies the request on the server.
+
+## Success response
+
+<ResponseField name="ok" type="true" required>
+  Always `true` for successful responses.
+</ResponseField>
+
+<ResponseField name="data" type="T" required>
+  The response payload. Its shape depends on the endpoint — it may be a single object, a paginated collection, or `null` for operations that produce no output (e.g. a DELETE).
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier (ULID) for this request, mirrored from the `X-Request-Id` response header. Include this value in bug reports so the API team can trace the exact request in server logs.
+</ResponseField>
+
+**Example — a successful response:**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "id": "01J...",
+    "displayName": "Ade Bello",
+    "email": "ade@example.com"
+  },
+  "requestId": "01JBKZ4NVGPWQXT5Y8M3R6HVFE"
+}
+```
+
+## Error response
+
+<ResponseField name="ok" type="false" required>
+  Always `false` for error responses.
+</ResponseField>
+
+<ResponseField name="code" type="ErrorCode" required>
+  A machine-readable error code string (e.g. `"VALIDATION"`, `"UNAUTHORIZED"`). Use this — not the HTTP status code — to branch your error-handling logic. See [Error Codes](/concepts/error-codes) for the full reference.
+</ResponseField>
+
+<ResponseField name="message" type="string" required>
+  A short, human-readable description of what went wrong. Suitable for logging, but prefer writing your own user-facing copy keyed on `code`.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  Same as in success responses — always capture this for support requests.
+</ResponseField>
+
+<ResponseField name="details" type="unknown">
+  Present on some error codes (notably `VALIDATION`) to carry structured extra information, such as field-level validation messages. See [Error Codes](/concepts/error-codes) for details.
+</ResponseField>
+
+**Example — an error response:**
+
+```json
+{
+  "ok": false,
+  "code": "UNAUTHORIZED",
+  "message": "authentication required",
+  "requestId": "01JBKZ4NVGPWQXT5Y8M3R6HVFE"
+}
+```
+
+## TypeScript types
+
+Define these types once — typically in a shared `api.ts` file — and use them throughout your application:
+
+```typescript
+export type ErrorCode =
+  | "INTERNAL"
+  | "BAD_REQUEST"
+  | "UNAUTHORIZED"
+  | "FORBIDDEN"
+  | "MFA_REQUIRED"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "RATE_LIMITED"
+  | "VALIDATION"
+  | "PAYMENT_ERROR";
+
+export interface ApiSuccess<T> {
+  ok: true;
+  data: T;
+  requestId?: string;
+}
+
+export interface ApiError {
+  ok: false;
+  code: ErrorCode;
+  message: string;
+  requestId?: string;
+  details?: unknown;
+}
+
+export type ApiResponse<T> = ApiSuccess<T> | ApiError;
+```
+
+## A reusable fetch utility
+
+Rather than checking `ok` after every `fetch` call, wrap your requests in a single utility that throws a typed error on failure. This lets you use standard `try/catch` or React Query's error state throughout your app:
+
+```typescript
+async function nacosRequest<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, options);
+  const body = await res.json();
+  if (!body.ok) {
+    throw new Error(`[${body.code}] ${body.message} (requestId: ${body.requestId})`);
+  }
+  return body.data as T;
+}
+```
+
+<Expandable title="Extended version with typed error class">
+
+For richer error handling — for example, to access `code` and `details` after catching — you can use a custom error class:
+
+```typescript
+export class NacosApiError extends Error {
+  constructor(
+    public readonly code: ErrorCode,
+    message: string,
+    public readonly requestId: string | undefined,
+    public readonly details?: unknown,
+  ) {
+    super(`[${code}] ${message}`);
+    this.name = "NacosApiError";
+  }
+}
+
+async function nacosRequest<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, options);
+  const body: ApiResponse<T> = await res.json();
+
+  if (!body.ok) {
+    throw new NacosApiError(body.code, body.message, body.requestId, body.details);
+  }
+
+  return body.data;
+}
+
+// Usage
+try {
+  const user = await nacosRequest<User>("/v1/auth/me");
+} catch (err) {
+  if (err instanceof NacosApiError && err.code === "UNAUTHORIZED") {
+    // redirect to login
+  }
+}
+```
+
+</Expandable>
+
+## The X-Request-Id header
+
+Every response — including errors — includes an `X-Request-Id` HTTP response header that carries the same value as `requestId` in the body. If a network failure or non-JSON response prevents you from parsing the body, you can still extract the request ID from the header.
+
+<Note>
+  Always capture `requestId` (or the `X-Request-Id` header) before surfacing an error to a user or filing a bug report. Without it, the API team cannot locate your request in server logs.
+</Note>

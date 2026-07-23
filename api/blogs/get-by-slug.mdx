@@ -1,0 +1,167 @@
+---
+title: "Get Blog Post by Slug — NACOS OAU API Reference"
+sidebarTitle: "Get by Slug"
+description: "Fetch the full content of a single published blog post using its URL slug. Returns all list fields plus the complete HTML or Markdown body."
+---
+
+The **Get Blog by Slug** endpoint retrieves a single published blog post identified by its human-readable slug. The response extends the standard list item shape with a `content` field containing the full post body, which may be either raw HTML or Markdown depending on how the post was authored.
+
+## `GET /v1/blogs/:slug`
+
+**Authorization:** None required. This endpoint is publicly accessible.
+
+---
+
+### Path Parameters
+
+<ParamField path="slug" type="string" required>
+  The URL-friendly slug of the blog post, e.g. `getting-started-with-open-source-contributions`. Slugs are returned in the `slug` field of [List Blogs](/api/blogs/list) responses.
+</ParamField>
+
+---
+
+### TypeScript Fetch Example
+
+```typescript
+async function getBlogPost(slug: string) {
+  const response = await fetch(
+    `https://api.nacosoau.org/v1/blogs/${encodeURIComponent(slug)}`
+  );
+  const result = await response.json();
+
+  if (!result.ok) {
+    if (result.code === "NOT_FOUND") {
+      return null; // Post doesn't exist or has been unpublished
+    }
+    throw new Error(`[${result.code}] ${result.message}`);
+  }
+
+  return result.data; // BlogDetail
+}
+```
+
+---
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean" required>
+  `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string" required>
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  The full blog post detail object.
+
+  <Expandable title="data (BlogDetail)">
+    <ResponseField name="id" type="string" required>
+      Unique identifier for the blog post.
+    </ResponseField>
+
+    <ResponseField name="title" type="string" required>
+      The full title of the blog post.
+    </ResponseField>
+
+    <ResponseField name="slug" type="string" required>
+      The URL-friendly identifier for this post.
+    </ResponseField>
+
+    <ResponseField name="excerpt" type="string" required>
+      A short plain-text preview of the post content.
+    </ResponseField>
+
+    <ResponseField name="content" type="string" required>
+      The full body of the blog post. This field is **only present on the detail endpoint** — it is not included in list responses. The value may be raw HTML or Markdown; check your CMS configuration to determine the expected format.
+    </ResponseField>
+
+    <ResponseField name="coverImage" type="string | null" required>
+      Absolute URL of the post's cover image, or `null` if no cover image is set.
+    </ResponseField>
+
+    <ResponseField name="author" type="object" required>
+      The user who authored the post.
+
+      <Expandable title="author">
+        <ResponseField name="userId" type="string" required>
+          Unique identifier of the author's user account.
+        </ResponseField>
+
+        <ResponseField name="displayName" type="string" required>
+          The author's public display name.
+        </ResponseField>
+
+        <ResponseField name="photoKey" type="string | null" required>
+          Key or URL for the author's profile photo, or `null` if none is set.
+        </ResponseField>
+
+        <ResponseField name="blueTick" type="boolean" required>
+          `true` if the author has a verified badge.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="tags" type="string[]" required>
+      Array of topic tags associated with the post. May be empty.
+    </ResponseField>
+
+    <ResponseField name="publishedAt" type="string" required>
+      ISO 8601 UTC timestamp of when the post was published, e.g. `"2025-04-10T09:30:00Z"`.
+    </ResponseField>
+
+    <ResponseField name="likeCount" type="number" required>
+      Total number of likes the post has received.
+    </ResponseField>
+
+    <ResponseField name="commentCount" type="number" required>
+      Total number of approved comments on the post.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hy0a4w8lcn3r5s",
+  "data": {
+    "id": "blog_01hx8a2c5def9g",
+    "title": "Getting Started with Open Source Contributions",
+    "slug": "getting-started-with-open-source-contributions",
+    "excerpt": "Learn how to make your first meaningful contribution to an open-source project, from finding good issues to opening your first pull request.",
+    "content": "<h2>Why Contribute to Open Source?</h2><p>Contributing to open source is one of the best ways to grow as a developer...</p>",
+    "coverImage": "https://cdn.nacosoau.org/images/open-source-cover.jpg",
+    "author": {
+      "userId": "user_01hx7b1a2bcd3e",
+      "displayName": "Tunde Adeleke",
+      "photoKey": "avatars/user_01hx7b1a2bcd3e.jpg",
+      "blueTick": true
+    },
+    "tags": ["open-source", "git", "beginners"],
+    "publishedAt": "2025-04-10T09:30:00Z",
+    "likeCount": 84,
+    "commentCount": 12
+  }
+}
+```
+
+---
+
+### Notable Error Cases
+
+| HTTP Status | `code`             | Cause                                                                              |
+| ----------- | ------------------ | ---------------------------------------------------------------------------------- |
+| `404`       | `NOT_FOUND`        | No published post exists with the given slug. The post may have been unpublished or the slug may be misspelled. |
+| `500`       | `INTERNAL_ERROR`   | Unexpected server error. Retry with exponential back-off.                          |
+
+<Note>
+  Slugs are stable for the lifetime of a post and will not change after publishing. You can safely use slugs as canonical URL segments in your frontend routing.
+</Note>
+
+<Warning>
+  The `content` field may contain unsanitised HTML. Always pass it through a trusted sanitiser (e.g. DOMPurify) before rendering it in the browser to guard against XSS.
+</Warning>

@@ -1,0 +1,96 @@
+---
+title: "NACOS OAU API: The Platform for Computing Students"
+sidebarTitle: "Introduction"
+description: "Learn what the NACOS OAU API offers frontend developers — authentication, blogs, events, profiles, notifications, and more for the OAU student platform."
+---
+
+The NACOS OAU API is the backend powering the digital platform for the Nigeria Association of Computing Students at Obafemi Awolowo University (OAU). It exposes a RESTful interface that lets you build rich, interactive frontend experiences — from browsing upcoming events and reading announcements to managing student profiles and sending notifications.
+
+## Who this documentation is for
+
+This documentation is written for **frontend developers** integrating with the NACOS OAU REST API. Whether you're building the official web app, a mobile client, or any third-party student tool, everything you need to authenticate users, query content, and manage member data lives here. You should be comfortable with JavaScript/TypeScript and familiar with how REST APIs and JWTs work.
+
+## What the API offers
+
+The API is organised around the core features of the NACOS OAU platform:
+
+- **Authentication & user accounts** — Auth0-powered login with a bootstrap step to provision NACOS user records.
+- **Blogs** — Read published posts publicly; create and manage posts as an authenticated user.
+- **Events** — Browse upcoming and past events without logging in; register and manage attendance when authenticated.
+- **Announcements** — Fetch platform-wide announcements for display in your app.
+- **User profiles** — Retrieve and update the signed-in member's profile, including their role and verification state.
+- **Notifications** — Deliver and consume in-app notifications for authenticated users.
+- **Executives & departments** — Query the current NACOS executive roster and departmental directory.
+- **Newsletter** — Access published newsletter issues publicly.
+
+## Explore the documentation
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="bolt" href="/quickstart">
+    Make your first API request and bootstrap a user account in under five minutes.
+  </Card>
+  <Card title="Authentication" icon="lock" href="/authentication">
+    Understand how Auth0 JWTs work with the API and how to attach them to every request.
+  </Card>
+  <Card title="Response Envelope" icon="envelope" href="/concepts/response-envelope">
+    Every response — success or error — follows the same predictable envelope shape.
+  </Card>
+  <Card title="Blogs Guide" icon="newspaper" href="/guides/blogs">
+    Fetch, display, create, and manage blog posts for NACOS members.
+  </Card>
+  <Card title="Events Guide" icon="calendar" href="/guides/events">
+    List upcoming and past events, and handle event registration for authenticated users.
+  </Card>
+  <Card title="User Profile Guide" icon="user" href="/guides/user-profile">
+    Read and update a member's profile, role, and verification state.
+  </Card>
+</CardGroup>
+
+## Base URL and versioning
+
+All requests go to the following base URL:
+
+```
+https://api.nacos.oauife.edu.ng
+```
+
+Every feature endpoint is prefixed with `/v1`, so a full request path looks like:
+
+```
+https://api.nacos.oauife.edu.ng/v1/events/upcoming
+```
+
+During local development you can point your client at the dev server instead:
+
+```
+http://localhost:4000
+```
+
+<Note>
+  The API version is embedded in the URL path (currently `v1`). When breaking changes are introduced in a future version, a new prefix (e.g. `/v2`) will be introduced alongside the existing one, giving you time to migrate without downtime.
+</Note>
+
+## The response envelope
+
+Every response the API returns — whether a success or an error — is wrapped in a consistent **envelope object**. A successful response always looks like this:
+
+```json
+{
+  "ok": true,
+  "data": { ... },
+  "requestId": "req_abc123"
+}
+```
+
+And an error response always looks like this:
+
+```json
+{
+  "ok": false,
+  "code": "UNAUTHORIZED",
+  "message": "No authorization token was found.",
+  "requestId": "req_abc123"
+}
+```
+
+The `ok` boolean is your single reliable signal for branching between success and error handling. The `requestId` field is useful for debugging — include it when reporting issues. See the [Response Envelope guide](/concepts/response-envelope) for a full breakdown.

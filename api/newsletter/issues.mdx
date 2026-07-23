@@ -1,0 +1,208 @@
+---
+title: "List & Get Newsletter Issues | NACOS OAU API Reference"
+sidebarTitle: "Issues"
+description: "Fetch a paginated list of newsletter issues or retrieve a single issue with full HTML content. Both endpoints are public and require no authentication."
+---
+
+The newsletter endpoints expose NACOS OAU's email issues for web display. The list endpoint returns lightweight issue summaries — subject line, send date, and a preview snippet — suitable for an archive index. The detail endpoint additionally returns `htmlContent`, the complete raw HTML of the issue, intended for rendering inside an iframe or a sandboxed container. Both endpoints are public and do not require authentication.
+
+---
+
+## `GET /v1/newsletter/issues`
+
+Returns a paginated list of newsletter issue summaries.
+
+**Authorization:** None — publicly accessible.
+
+### Query Parameters
+
+<ParamField query="page" type="number" default="1">
+  The page number to retrieve. Must be a positive integer. Defaults to `1`.
+</ParamField>
+
+<ParamField query="pageSize" type="number" default="20">
+  The number of issues to return per page. Defaults to `20`.
+</ParamField>
+
+### TypeScript Fetch Example
+
+```typescript
+const res = await fetch(
+  "https://api.nacosoau.org/v1/newsletter/issues?page=1&pageSize=20"
+);
+const { ok, data, requestId } = await res.json();
+
+if (!ok) throw new Error(`Request failed [${requestId}]`);
+
+const { items, total, page, pageSize } = data;
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  `true` when the request succeeded.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The paginated response envelope.
+
+  <Expandable title="data">
+    <ResponseField name="items" type="IssueSummary[]">
+      Array of newsletter issue summaries for the requested page.
+
+      <Expandable title="IssueSummary">
+        <ResponseField name="id" type="string">
+          Unique identifier for the issue.
+        </ResponseField>
+
+        <ResponseField name="subject" type="string">
+          The email subject line of the issue, e.g. `"NACOS Weekly — Jan 13, 2025"`.
+        </ResponseField>
+
+        <ResponseField name="sentAt" type="string">
+          ISO 8601 UTC timestamp of when the newsletter was sent.
+        </ResponseField>
+
+        <ResponseField name="previewText" type="string">
+          A short plain-text excerpt used as the email preview. Useful for card descriptions in an archive list.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="total" type="number">
+      Total number of newsletter issues across all pages.
+    </ResponseField>
+
+    <ResponseField name="page" type="number">
+      The current page number returned.
+    </ResponseField>
+
+    <ResponseField name="pageSize" type="number">
+      The number of items per page used for this response.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKPM3FGQR7WVNE48S6TYD",
+  "data": {
+    "items": [
+      {
+        "id": "issue_01HZ9XKP3FG",
+        "subject": "NACOS Weekly — Jan 13, 2025",
+        "sentAt": "2025-01-13T08:00:00.000Z",
+        "previewText": "This week: hackathon recap, new departmental resources, and an upcoming seminar on machine learning."
+      },
+      {
+        "id": "issue_01HZ9XKQ7HR",
+        "subject": "NACOS Weekly — Jan 6, 2025",
+        "sentAt": "2025-01-06T08:00:00.000Z",
+        "previewText": "Welcome back for the new semester! Here's what NACOS has planned for the weeks ahead."
+      }
+    ],
+    "total": 32,
+    "page": 1,
+    "pageSize": 20
+  }
+}
+```
+
+---
+
+## `GET /v1/newsletter/issues/:id`
+
+Returns the full record for a single newsletter issue, including its complete HTML content.
+
+**Authorization:** None — publicly accessible.
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The unique identifier of the newsletter issue to retrieve. Source this from the `id` field returned by the list endpoint above.
+</ParamField>
+
+### TypeScript Fetch Example
+
+```typescript
+const issueId = "issue_01HZ9XKP3FG";
+
+const res = await fetch(
+  `https://api.nacosoau.org/v1/newsletter/issues/${issueId}`
+);
+const { ok, data, requestId } = await res.json();
+
+if (!ok) throw new Error(`Request failed [${requestId}]`);
+
+// Render the HTML safely inside a sandboxed iframe
+document.querySelector("iframe")!.srcdoc = data.htmlContent;
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  `true` when the request succeeded.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The full newsletter issue object.
+
+  <Expandable title="IssueDetail">
+    <ResponseField name="id" type="string">
+      Unique identifier for the issue.
+    </ResponseField>
+
+    <ResponseField name="subject" type="string">
+      The email subject line of the issue.
+    </ResponseField>
+
+    <ResponseField name="sentAt" type="string">
+      ISO 8601 UTC timestamp of when the newsletter was sent.
+    </ResponseField>
+
+    <ResponseField name="previewText" type="string">
+      Short plain-text preview excerpt.
+    </ResponseField>
+
+    <ResponseField name="htmlContent" type="string">
+      The full HTML source of the newsletter issue. This is the same HTML that was delivered via email. Render it inside a sandboxed `<iframe>` using the `srcdoc` attribute to prevent style bleed and script execution.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKQM4HGTR8XWOF59T7UZE",
+  "data": {
+    "id": "issue_01HZ9XKP3FG",
+    "subject": "NACOS Weekly — Jan 13, 2025",
+    "sentAt": "2025-01-13T08:00:00.000Z",
+    "previewText": "This week: hackathon recap, new departmental resources, and an upcoming seminar on machine learning.",
+    "htmlContent": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\">...</head><body><!-- full email HTML --></body></html>"
+  }
+}
+```
+
+### Error Responses
+
+| HTTP Status | Code | Description |
+|---|---|---|
+| `404 Not Found` | `NOT_FOUND` | No newsletter issue exists with the given `id`. |
+
+<Warning>
+  `htmlContent` is an unsanitized HTML string originating from the email template engine. Always render it inside a sandboxed `<iframe srcdoc="...">` with `sandbox="allow-same-origin"` — never inject it directly into the page DOM with `innerHTML`.
+</Warning>

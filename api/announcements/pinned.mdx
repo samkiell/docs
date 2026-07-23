@@ -1,0 +1,117 @@
+---
+title: "Get Pinned Announcement | NACOS OAU API Reference"
+sidebarTitle: "Pinned"
+description: "Retrieve the single currently pinned announcement, or null when no announcement is pinned. Ideal for hero banners and top-of-feed highlights."
+---
+
+The pinned announcement endpoint returns whichever announcement has been marked as pinned by an administrator. Only one announcement can be pinned at a time. If no announcement is currently pinned, the `data` field in the response will be `null`. This endpoint is public and does not require authentication.
+
+## `GET /v1/announcements/pinned`
+
+**Authorization:** None — publicly accessible.
+
+### Query Parameters
+
+This endpoint accepts no query parameters.
+
+### TypeScript Fetch Example
+
+```typescript
+const res = await fetch("https://api.nacosoau.org/v1/announcements/pinned");
+const { ok, data, requestId } = await res.json();
+
+if (!ok) throw new Error(`Request failed [${requestId}]`);
+
+if (data === null) {
+  // No announcement is currently pinned
+  console.log("Nothing pinned right now.");
+} else {
+  console.log("Pinned:", data.title);
+}
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  `true` when the request succeeded.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="AnnouncementItem | null">
+  The currently pinned announcement, or `null` if nothing is pinned.
+
+  <Expandable title="AnnouncementItem">
+    <ResponseField name="id" type="string">
+      Unique identifier for the announcement.
+    </ResponseField>
+
+    <ResponseField name="title" type="string">
+      Display title of the announcement.
+    </ResponseField>
+
+    <ResponseField name="content" type="string">
+      Full text body of the announcement.
+    </ResponseField>
+
+    <ResponseField name="pinned" type="boolean">
+      Always `true` for this endpoint.
+    </ResponseField>
+
+    <ResponseField name="publishedAt" type="string">
+      ISO 8601 UTC timestamp of when the announcement was published, e.g. `"2025-01-15T10:30:00.000Z"`.
+    </ResponseField>
+
+    <ResponseField name="author" type="object">
+      The NACOS member who published the announcement.
+
+      <Expandable title="author">
+        <ResponseField name="displayName" type="string">
+          The author's display name.
+        </ResponseField>
+
+        <ResponseField name="photoKey" type="string | null">
+          Storage key for the author's profile photo. Resolve to a full URL using your CDN base. `null` if no photo is set.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+**When an announcement is pinned:**
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKPM3FGQR7WVNE48S6TYD",
+  "data": {
+    "id": "ann_01HZ9XKP3FGQR7WV",
+    "title": "Week 5 General Meeting — Venue Change",
+    "content": "Please note that the Week 5 general meeting has been moved to the CS Auditorium. Attendance is compulsory for all NACOS members.",
+    "pinned": true,
+    "publishedAt": "2025-01-15T10:30:00.000Z",
+    "author": {
+      "displayName": "Tolu Adeyemi",
+      "photoKey": "photos/executives/tolu-adeyemi.jpg"
+    }
+  }
+}
+```
+
+**When no announcement is pinned:**
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKQM4HGTR8XWOF59T7UZE",
+  "data": null
+}
+```
+
+<Note>
+  Always handle the `data: null` case in your UI. A safe pattern is to render nothing (or a fallback) rather than crashing on a null dereference.
+</Note>

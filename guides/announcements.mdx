@@ -1,0 +1,248 @@
+---
+title: "Fetch Announcements and Pinned Posts from NACOS OAU"
+sidebarTitle: "Announcements"
+description: "Display NACOS OAU announcements in your frontend — list all posts, show the current pinned announcement, and fetch individual posts by ID."
+---
+
+The NACOS OAU Announcements API provides a lightweight way to surface official communications from the association in your app. All three endpoints are public — no authentication is needed. A typical UI uses the pinned announcement endpoint to power a homepage banner or alert bar, and the paginated list endpoint to populate a dedicated announcements page or sidebar feed.
+
+---
+
+## Listing all announcements
+
+`GET /v1/announcements` returns a paginated list of all announcements, ordered from newest to oldest. Use the `page` and `pageSize` query parameters to page through the results.
+
+<ParamField query="page" type="number" default="1">
+  The page number to fetch (1-indexed).
+</ParamField>
+
+<ParamField query="pageSize" type="number" default="10">
+  Number of announcements to return per page.
+</ParamField>
+
+<CodeGroup>
+```typescript List announcements
+const BASE_URL = "https://api.nacosau.com.ng"; // replace with actual base URL
+
+async function getAnnouncements(page = 1, pageSize = 10) {
+  const url = new URL(`${BASE_URL}/v1/announcements`);
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("pageSize", String(pageSize));
+
+  const res = await fetch(url.toString());
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch announcements: ${res.status}`);
+  }
+
+  return res.json(); // Paginated<Announcement>
+}
+
+// Usage
+const { data: announcements, meta } = await getAnnouncements(1, 10);
+
+console.log(`${meta.total} announcements total — page ${meta.page} of ${meta.totalPages}`);
+announcements.forEach((item) => {
+  console.log(`[${item.id}] ${item.title}`);
+});
+```
+</CodeGroup>
+
+**Sample response**
+
+```json
+{
+  "data": [
+    {
+      "id": "ann_001",
+      "title": "End-of-Semester General Meeting",
+      "body": "All NACOS members are invited to the end-of-semester general meeting scheduled for Friday, 20 December 2024 at 10:00 AM in the CS Department Seminar Room.",
+      "isPinned": false,
+      "createdAt": "2024-12-10T08:00:00.000Z"
+    },
+    {
+      "id": "ann_002",
+      "title": "Important: Dues Payment Deadline Extended",
+      "body": "The deadline for payment of annual dues has been extended to 31 December 2024. Members are advised to pay promptly to maintain good standing.",
+      "isPinned": true,
+      "createdAt": "2024-12-05T12:00:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 10,
+    "total": 24,
+    "totalPages": 3
+  }
+}
+```
+
+<Tip>
+  Build an infinite-scroll or "Load more" pattern by incrementing `page` on demand and appending new items to your existing list. Check `meta.page < meta.totalPages` before showing the load-more button.
+</Tip>
+
+---
+
+## Pinned announcement
+
+`GET /v1/announcements/pinned` returns the current pinned announcement — the one item administrators have flagged as the most important active notice. This is ideal for a homepage alert bar, a sticky banner, or a notification badge in your navigation.
+
+<Note>
+  If no announcement is currently pinned, the API may return `null` or an empty response. Always guard against this in your UI so the banner simply doesn't render rather than showing a broken component.
+</Note>
+
+<CodeGroup>
+```typescript Fetch pinned announcement
+async function getPinnedAnnouncement() {
+  const res = await fetch(`${BASE_URL}/v1/announcements/pinned`);
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch pinned announcement: ${res.status}`);
+  }
+
+  const data = await res.json();
+
+  // The API may return null or an empty object when nothing is pinned
+  return data ?? null;
+}
+
+// Usage — render a banner only when something is pinned
+const pinned = await getPinnedAnnouncement();
+
+if (pinned) {
+  renderBanner({
+    title: pinned.title,
+    body: pinned.body,
+  });
+} else {
+  hideBanner();
+}
+```
+</CodeGroup>
+
+### UI pattern: homepage alert bar
+
+A pinned announcement works well as a dismissible top-of-page banner. Here's a minimal React-style pattern you can adapt:
+
+<CodeGroup>
+```typescript React banner component (example)
+import { useEffect, useState } from "react";
+
+type Announcement = {
+  id: string;
+  title: string;
+  body: string;
+  isPinned: boolean;
+  createdAt: string;
+};
+
+export function AnnouncementBanner() {
+  const [pinned, setPinned] = useState<Announcement | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    getPinnedAnnouncement()
+      .then(setPinned)
+      .catch(console.error);
+  }, []);
+
+  if (!pinned || dismissed) return null;
+
+  return (
+    <div role="alert" className="announcement-banner">
+      <strong>{pinned.title}</strong>
+      <p>{pinned.body}</p>
+      <button onClick={() => setDismissed(true)} aria-label="Dismiss">
+        ✕
+      </button>
+    </div>
+  );
+}
+```
+</CodeGroup>
+
+<Tip>
+  Persist the dismissed state in `sessionStorage` keyed by `pinned.id`. That way, if the user navigates away and comes back during the same session, the banner stays hidden — but a newly pinned announcement with a different ID will still appear.
+</Tip>
+
+---
+
+## Single announcement by ID
+
+`GET /v1/announcements/:id` fetches one announcement by its unique ID. Use this when you want to link to a detail view or load a specific announcement directly (for example, from a notification deep link).
+
+<ParamField path="id" type="string" required>
+  The unique identifier of the announcement, e.g. `ann_001`.
+</ParamField>
+
+<CodeGroup>
+```typescript Fetch single announcement
+async function getAnnouncementById(id: string) {
+  const res = await fetch(`${BASE_URL}/v1/announcements/${id}`);
+
+  if (res.status === 404) {
+    return null; // announcement doesn't exist
+  }
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch announcement: ${res.status}`);
+  }
+
+  return res.json(); // Announcement
+}
+
+// Usage
+const announcement = await getAnnouncementById("ann_001");
+
+if (announcement) {
+  console.log(announcement.title);
+  console.log(announcement.body);
+  console.log("Posted:", new Date(announcement.createdAt).toLocaleDateString("en-NG"));
+} else {
+  console.log("Announcement not found.");
+}
+```
+</CodeGroup>
+
+---
+
+## Putting it all together
+
+Here's how the three endpoints fit into a typical frontend:
+
+<Expandable title="Recommended UI layout">
+
+| Endpoint | Where to use it |
+|---|---|
+| `GET /v1/announcements/pinned` | Homepage hero banner, sticky nav alert, push notification preview |
+| `GET /v1/announcements` | Dedicated `/announcements` page, sidebar news feed, paginated archive |
+| `GET /v1/announcements/:id` | Individual announcement detail page, deep-link target from notifications |
+
+A clean pattern is to fetch the pinned announcement on every page load (it's a cheap request) and fetch the full list only when the user navigates to the announcements section of your app.
+
+</Expandable>
+
+<CodeGroup>
+```typescript Parallel fetch on page load
+async function loadAnnouncementsPage() {
+  // Fetch the pinned banner and the first page of the list at the same time
+  const [pinned, list] = await Promise.all([
+    getPinnedAnnouncement(),
+    getAnnouncements(1, 10),
+  ]);
+
+  return {
+    pinnedBanner: pinned,
+    announcements: list.data,
+    meta: list.meta,
+  };
+}
+
+// Usage
+const { pinnedBanner, announcements, meta } = await loadAnnouncementsPage();
+```
+</CodeGroup>
+
+<Note>
+  All Announcements endpoints are public and require no authentication. You can call them freely on the client side without exposing any credentials.
+</Note>

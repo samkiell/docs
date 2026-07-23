@@ -1,0 +1,134 @@
+---
+title: "Toggle Blog Post Like — NACOS OAU API Reference"
+sidebarTitle: "Likes"
+description: "Toggle a like on a blog post for the authenticated verified user. A second call removes the like. Returns the updated like state and total like count."
+---
+
+The **Toggle Like** endpoint adds or removes the authenticated user's like on a blog post in a single call — if the user has not yet liked the post the like is added, and if they have already liked it the like is removed. The response always reflects the resulting state after the toggle, making it safe to call from a simple "heart" button without tracking local state.
+
+## `POST /v1/blogs/:id/likes`
+
+**Authorization:** Required — Bearer token in the `Authorization` header. The account must have a **VERIFIED** status.
+
+---
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The unique identifier (`id`) of the blog post to like or unlike. Note: this endpoint uses the post's `id`, **not** its `slug`.
+</ParamField>
+
+<Note>
+  There is no request body for this endpoint.
+</Note>
+
+---
+
+### TypeScript Fetch Example
+
+```typescript
+async function toggleLike(
+  postId: string,
+  token: string
+): Promise<{ liked: boolean; likeCount: number }> {
+  const response = await fetch(
+    `https://api.nacosoau.org/v1/blogs/${postId}/likes`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  const result = await response.json();
+
+  if (!result.ok) {
+    throw new Error(`[${result.code}] ${result.message}`);
+  }
+
+  return result.data; // { liked: boolean, likeCount: number }
+}
+
+// Usage in a React component
+const handleLikeClick = async () => {
+  const { liked, likeCount } = await toggleLike(post.id, userToken);
+  setIsLiked(liked);
+  setLikeCount(likeCount);
+};
+```
+
+---
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean" required>
+  `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string" required>
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  The updated like state for this post.
+
+  <Expandable title="data">
+    <ResponseField name="liked" type="boolean" required>
+      `true` if the authenticated user now likes the post (the like was added); `false` if the like was removed.
+    </ResponseField>
+
+    <ResponseField name="likeCount" type="number" required>
+      The total number of likes on this post after the toggle operation. Use this value to update your UI counter.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### JSON Response Examples
+
+**Like added** (`liked: true`):
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hy3d7z1ofq6u8v",
+  "data": {
+    "liked": true,
+    "likeCount": 85
+  }
+}
+```
+
+**Like removed** (`liked: false`):
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hy3e8a2pgr7v9w",
+  "data": {
+    "liked": false,
+    "likeCount": 84
+  }
+}
+```
+
+---
+
+### Notable Error Cases
+
+| HTTP Status | `code`             | Cause                                                           |
+| ----------- | ------------------ | --------------------------------------------------------------- |
+| `401`       | `UNAUTHORIZED`     | No Bearer token provided, or the token is expired or invalid.   |
+| `403`       | `FORBIDDEN`        | The authenticated user's account is not yet verified.           |
+| `404`       | `NOT_FOUND`        | No published post exists with the given `id`.                   |
+| `500`       | `INTERNAL_ERROR`   | Unexpected server error. Retry with exponential back-off.       |
+
+<Tip>
+  For the best user experience, apply an **optimistic update** — flip the like state and adjust the counter immediately in your UI, then revert if the API call fails. This avoids the perceptible delay of waiting for the network round-trip before showing feedback.
+</Tip>
+
+<Warning>
+  Do not call this endpoint on behalf of unauthenticated users. Display a sign-in prompt instead, rather than attempting the request and handling a `401` silently.
+</Warning>

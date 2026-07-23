@@ -1,0 +1,180 @@
+{
+  "projectType": "api-service",
+  "projectName": "NACOS OAU API",
+  "projectDescription": "The REST API backend for the NACOS OAU digital platform, serving the Nigeria Association of Computing Students at Obafemi Awolowo University — powering authentication, blogs, events, announcements, profiles, and more for frontend developers.",
+  "theme": "luma",
+  "primaryColor": "#1A6BCC",
+  "lightColor": "#E8F1FB",
+  "darkColor": "#0F3D7A",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/response-envelope",
+              "concepts/error-codes",
+              "concepts/pagination",
+              "concepts/rate-limits"
+            ]
+          },
+          {
+            "group": "User & Profile",
+            "pages": [
+              "guides/user-profile",
+              "guides/matric-verification",
+              "guides/notifications",
+              "guides/email-preferences"
+            ]
+          },
+          {
+            "group": "Content",
+            "pages": [
+              "guides/blogs",
+              "guides/events",
+              "guides/announcements"
+            ]
+          },
+          {
+            "group": "Organization",
+            "pages": [
+              "guides/executives",
+              "guides/departments",
+              "guides/newsletter"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Auth",
+            "pages": [
+              "api/auth/bootstrap"
+            ]
+          },
+          {
+            "group": "Me",
+            "pages": [
+              "api/me/get-me",
+              "api/me/profile",
+              "api/me/verify-matric",
+              "api/me/notifications",
+              "api/me/email-preferences",
+              "api/me/blogs",
+              "api/me/deletion"
+            ]
+          },
+          {
+            "group": "Blogs",
+            "pages": [
+              "api/blogs/list",
+              "api/blogs/get-by-slug",
+              "api/blogs/comments",
+              "api/blogs/likes"
+            ]
+          },
+          {
+            "group": "Events",
+            "pages": [
+              "api/events/upcoming",
+              "api/events/past",
+              "api/events/detail",
+              "api/events/register"
+            ]
+          },
+          {
+            "group": "Announcements",
+            "pages": [
+              "api/announcements/list",
+              "api/announcements/pinned",
+              "api/announcements/detail"
+            ]
+          },
+          {
+            "group": "Organization",
+            "pages": [
+              "api/executives/list",
+              "api/departments/list",
+              "api/newsletter/issues"
+            ]
+          },
+          {
+            "group": "Utilities",
+            "pages": [
+              "api/unsubscribe",
+              "api/health"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Auth0-backed JWT authentication with institutional email domain restriction",
+    "Consistent JSON response envelope with requestId tracing on every endpoint",
+    "Paginated blog listing with public read, author write/submit flow, likes and comments",
+    "Event registration with upcoming/past listings and per-viewer registration state",
+    "Announcements with pinned post support",
+    "User profile completion with matric number verification against uploaded roster",
+    "In-app notification feed with read/unread tracking",
+    "Per-user email preferences with one-click unsubscribe via HMAC-signed link",
+    "Executive directory with current-tenure view",
+    "Department directory with courses and lecturers",
+    "Newsletter issue archive",
+    "Structured error codes with detailed validation feedback",
+    "Per-route rate limiting with standard RateLimit headers"
+  ],
+  "publicApiSurface": [
+    "POST /v1/auth/bootstrap",
+    "GET /v1/me",
+    "POST /v1/me/profile",
+    "PATCH /v1/me/profile",
+    "POST /v1/me/verify-matric",
+    "GET /v1/me/notifications",
+    "POST /v1/me/notifications/read-all",
+    "PATCH /v1/me/notifications/:id/read",
+    "GET /v1/me/email-preferences",
+    "PATCH /v1/me/email-preferences",
+    "GET /v1/me/blogs",
+    "POST /v1/me/blogs",
+    "PATCH /v1/me/blogs/:id",
+    "POST /v1/me/blogs/:id/submit",
+    "POST /v1/me/deletion-request",
+    "GET /v1/blogs",
+    "GET /v1/blogs/:slug",
+    "GET /v1/blogs/:id/comments",
+    "POST /v1/blogs/:id/comments",
+    "POST /v1/blogs/:id/likes",
+    "GET /v1/events/upcoming",
+    "GET /v1/events/past",
+    "GET /v1/events/:slug",
+    "POST /v1/events/:id/register",
+    "GET /v1/announcements",
+    "GET /v1/announcements/pinned",
+    "GET /v1/announcements/:id",
+    "GET /v1/executives/current",
+    "GET /v1/executives",
+    "GET /v1/executives/:tenureId",
+    "GET /v1/departments",
+    "GET /v1/departments/:slug",
+    "GET /v1/newsletter/issues",
+    "GET /v1/newsletter/issues/:id",
+    "GET /v1/unsubscribe",
+    "GET /healthz",
+    "GET /readyz",
+    "GET /metrics",
+    "GET /v1/authors/:userId"
+  ]
+}

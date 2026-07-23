@@ -1,20 +1,68 @@
 ---
-title: "Introduction"
-description: "Welcome to your project"
+title: "NACOS OAU API: Documentation for Frontend Developers"
+sidebarTitle: "Home"
+description: "Complete API reference and integration guides for the NACOS OAU platform. Build frontend features for blogs, events, user profiles, and more."
 ---
 
-Write a short description of your product here. What it does, who it's for, and what they can accomplish with it.
+The NACOS OAU API powers the official digital platform of the Nigeria Association of Computing Students at Obafemi Awolowo University. This documentation is written for frontend developers integrating with the REST API — covering authentication, data fetching, user interactions, and every public endpoint you need to build the NACOS OAU web and mobile experience.
 
-<Tip>
-  Ready to make this your own? Start by editing this page. Update your `docs.json` file to customize your site. Then fill out the [Quickstart](/quickstart) page.
-</Tip>
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Make your first API call in under five minutes
+  </Card>
+  <Card title="Authentication" icon="lock" href="/authentication">
+    Learn how to authenticate users with Auth0 JWTs
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/auth/bootstrap">
+    Full endpoint reference with request and response examples
+  </Card>
+  <Card title="Core Concepts" icon="book" href="/concepts/response-envelope">
+    Understand the response envelope, errors, and pagination
+  </Card>
+</CardGroup>
 
-<Card title="Quickstart" icon="rocket" href="/quickstart">
-  This card links to the quickstart page in your project.
-</Card>
-<Card title="Components" icon="puzzle-piece" href="https://mintlify.com/docs/components">
-  Add cards, callouts, steps, tabs, and more to design and structure your pages.
-</Card>
-<Card title="Settings" icon="gear" href="https://mintlify.com/docs/organize/settings">
-  Set your site name, branding, and navigation in the `docs.json` file.
-</Card>
+## What you can build
+
+The NACOS OAU API gives your frontend access to a comprehensive set of features for a student organization platform.
+
+<CardGroup cols={3}>
+  <Card title="Blogs" icon="pen-nib" href="/guides/blogs">
+    List, search, and display blog posts. Let verified members write and submit drafts.
+  </Card>
+  <Card title="Events" icon="calendar" href="/guides/events">
+    Show upcoming and past events, display registration status, and let users register.
+  </Card>
+  <Card title="Announcements" icon="bullhorn" href="/guides/announcements">
+    Surface pinned and regular announcements from NACOS leadership.
+  </Card>
+  <Card title="User Profiles" icon="user" href="/guides/user-profile">
+    Display member profiles, handle profile completion, and show verification badges.
+  </Card>
+  <Card title="Notifications" icon="bell" href="/guides/notifications">
+    Show in-app notification feeds and mark notifications as read.
+  </Card>
+  <Card title="Organization" icon="building" href="/guides/executives">
+    Display the current executive team, departments, and the newsletter archive.
+  </Card>
+</CardGroup>
+
+## Get started
+
+<Steps>
+  <Step title="Understand authentication">
+    The API uses Auth0 JWTs. Your frontend obtains an access token from Auth0, then calls `POST /v1/auth/bootstrap` to create or retrieve the user's NACOS account. See [Authentication](/authentication).
+  </Step>
+  <Step title="Learn the response format">
+    Every API response — success or error — uses the same JSON envelope: `{ ok, data, requestId }` for success and `{ ok, code, message, requestId }` for errors. See [Response Envelope](/concepts/response-envelope).
+  </Step>
+  <Step title="Explore the guides">
+    Each guide covers a feature area end-to-end: what endpoints to call, what data you get back, and how to handle common scenarios. Start with [Blogs](/guides/blogs) or [Events](/guides/events).
+  </Step>
+  <Step title="Bookmark the API reference">
+    The [API Reference](/api/auth/bootstrap) tab has every endpoint with full request parameters and response shapes. Use it as your day-to-day reference while building.
+  </Step>
+</Steps>
+
+<Note>
+  The base URL for all API requests is `https://api.nacos.oauife.edu.ng`. In development, it is typically `http://localhost:4000`. All feature routes are prefixed with `/v1`.
+</Note>

@@ -1,0 +1,267 @@
+---
+title: "User Profile — Create and Update Profile Details"
+sidebarTitle: "Profile"
+description: "Complete a new user profile with POST, or update individual fields on an existing profile with PATCH. Both routes return the full updated profile object."
+---
+
+A user's profile is separate from their core account record — it holds the public-facing details like display name, academic level, department, bio, and social links. New accounts have a `null` profile until `POST /v1/me/profile` is called. Once a profile exists, use `PATCH /v1/me/profile` to update any subset of fields without overwriting the others. Both endpoints require authentication and return the updated profile object on success.
+
+---
+
+## `POST /v1/me/profile` — Complete Profile
+
+Call this once to create the user's profile for the first time. Submitting this request when a profile already exists will overwrite it with the new values.
+
+### Authorization
+
+```
+Authorization: Bearer <nacos_jwt>
+```
+
+### Request Body
+
+<ParamField body="displayName" type="string" required>
+  The name shown publicly on the user's profile. Must be between **2 and 80 characters**.
+</ParamField>
+
+<ParamField body="matricNumber" type="string | null">
+  The student's OAU matriculation number (e.g. `"CSC/2021/001"`). Pass `null` to explicitly clear this field.
+</ParamField>
+
+<ParamField body="level" type="number | null">
+  Academic level. Typical values: `100`, `200`, `300`, `400`, `500`. Pass `null` to clear.
+</ParamField>
+
+<ParamField body="departmentId" type="string | null">
+  The ID of the user's department. Obtain valid department IDs from the departments reference endpoint. Pass `null` to clear.
+</ParamField>
+
+<ParamField body="bio" type="string | null">
+  A short biography. Pass `null` to clear.
+</ParamField>
+
+<ParamField body="socials" type="Record<string, string>">
+  A key-value map of social platform names to URLs or handles, e.g. `{ "twitter": "https://twitter.com/handle", "github": "https://github.com/handle" }`. Sending an empty object `{}` clears all socials.
+</ParamField>
+
+<ParamField body="hideMatric" type="boolean">
+  When `true`, the matric number is hidden from the public profile view. Defaults to `false`.
+</ParamField>
+
+<ParamField body="hideEmail" type="boolean">
+  When `true`, the email address is hidden from the public profile view. Defaults to `false`.
+</ParamField>
+
+<ParamField body="hideLevel" type="boolean">
+  When `true`, the academic level is hidden from the public profile view. Defaults to `false`.
+</ParamField>
+
+### Request Example
+
+```typescript
+const response = await fetch("https://api.nacos.oau.edu.ng/v1/me/profile", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "Authorization": `Bearer ${nacosJwt}`,
+  },
+  body: JSON.stringify({
+    displayName: "Adewale Okonkwo",
+    matricNumber: "CSC/2021/001",
+    level: 300,
+    departmentId: "dept_csc_oau",
+    bio: "300-level Computer Science student passionate about open-source.",
+    socials: {
+      github: "https://github.com/adewale-dev",
+      linkedin: "https://linkedin.com/in/adewale-okonkwo",
+    },
+    hideMatric: false,
+    hideEmail: true,
+    hideLevel: false,
+  }),
+});
+
+const result = await response.json();
+
+if (!result.ok) {
+  console.error(`[${result.code}] ${result.message}`);
+} else {
+  console.log("Profile created:", result.data);
+}
+```
+
+---
+
+## `PATCH /v1/me/profile` — Update Profile
+
+Partially update the authenticated user's existing profile. Only the fields you include in the request body are changed — omitted fields retain their current values.
+
+### Authorization
+
+```
+Authorization: Bearer <nacos_jwt>
+```
+
+### Request Body
+
+All fields are **optional**. Include only the fields you want to change.
+
+<ParamField body="displayName" type="string">
+  Updated display name. Must be between **2 and 80 characters** if provided.
+</ParamField>
+
+<ParamField body="matricNumber" type="string | null">
+  Updated matric number. Pass `null` to clear.
+</ParamField>
+
+<ParamField body="level" type="number | null">
+  Updated academic level. Pass `null` to clear.
+</ParamField>
+
+<ParamField body="departmentId" type="string | null">
+  Updated department ID. Pass `null` to clear.
+</ParamField>
+
+<ParamField body="bio" type="string | null">
+  Updated biography. Pass `null` to clear.
+</ParamField>
+
+<ParamField body="socials" type="Record<string, string>">
+  Replaces the entire socials map with the provided value. To remove a single social, send the full map without that key.
+</ParamField>
+
+<ParamField body="hideMatric" type="boolean">
+  Updated visibility setting for the matric number.
+</ParamField>
+
+<ParamField body="hideEmail" type="boolean">
+  Updated visibility setting for the email address.
+</ParamField>
+
+<ParamField body="hideLevel" type="boolean">
+  Updated visibility setting for the academic level.
+</ParamField>
+
+### Request Example
+
+```typescript
+// Only update the bio and add a new social link
+const response = await fetch("https://api.nacos.oau.edu.ng/v1/me/profile", {
+  method: "PATCH",
+  headers: {
+    "Content-Type": "application/json",
+    "Authorization": `Bearer ${nacosJwt}`,
+  },
+  body: JSON.stringify({
+    bio: "Final-year CS student. NACOS technical lead 2025.",
+    socials: {
+      github: "https://github.com/adewale-dev",
+      linkedin: "https://linkedin.com/in/adewale-okonkwo",
+      twitter: "https://twitter.com/adewale_dev",
+    },
+  }),
+});
+
+const result = await response.json();
+
+if (!result.ok) {
+  console.error(`[${result.code}] ${result.message}`);
+} else {
+  console.log("Profile updated:", result.data);
+}
+```
+
+---
+
+## Response Fields
+
+Both `POST` and `PATCH` return the same shape on success.
+
+<ResponseField name="ok" type="boolean">
+  Always `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  Unique identifier for this request.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The full updated profile object.
+
+  <Expandable title="data fields">
+    <ResponseField name="displayName" type="string">
+      The user's current display name.
+    </ResponseField>
+
+    <ResponseField name="matricNumber" type="string | null">
+      The matric number on file, or `null`.
+    </ResponseField>
+
+    <ResponseField name="level" type="number | null">
+      The academic level on file, or `null`.
+    </ResponseField>
+
+    <ResponseField name="departmentId" type="string | null">
+      The department ID on file, or `null`.
+    </ResponseField>
+
+    <ResponseField name="photoKey" type="string | null">
+      Storage key for the profile photo, or `null`.
+    </ResponseField>
+
+    <ResponseField name="bio" type="string | null">
+      Biography text, or `null`.
+    </ResponseField>
+
+    <ResponseField name="socials" type="Record<string, string>">
+      Map of social platform names to URLs/handles.
+    </ResponseField>
+
+    <ResponseField name="hideMatric" type="boolean">
+      Whether the matric number is hidden on the public profile.
+    </ResponseField>
+
+    <ResponseField name="hideEmail" type="boolean">
+      Whether the email is hidden on the public profile.
+    </ResponseField>
+
+    <ResponseField name="hideLevel" type="boolean">
+      Whether the level is hidden on the public profile.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hwz5a3pydhl6r9t4e0f8g2av",
+  "data": {
+    "displayName": "Adewale Okonkwo",
+    "matricNumber": "CSC/2021/001",
+    "level": 300,
+    "departmentId": "dept_csc_oau",
+    "photoKey": null,
+    "bio": "300-level Computer Science student passionate about open-source.",
+    "socials": {
+      "github": "https://github.com/adewale-dev",
+      "linkedin": "https://linkedin.com/in/adewale-okonkwo"
+    },
+    "hideMatric": false,
+    "hideEmail": true,
+    "hideLevel": false
+  }
+}
+```
+
+## Error Cases
+
+| HTTP Status | `code`             | Description                                                                               |
+|-------------|--------------------|-------------------------------------------------------------------------------------------|
+| `401`       | `UNAUTHORIZED`     | Missing or invalid JWT.                                                                   |
+| `422`       | `VALIDATION_ERROR` | One or more fields failed validation. Check the `details` field for specifics. Common causes: `displayName` out of range, invalid `level` value. |
+
+<Note>
+  Setting `matricNumber` via the profile endpoints does **not** trigger verification. To verify your matric and earn a blue tick, use the dedicated `POST /v1/me/verify-matric` endpoint after updating your profile.
+</Note>

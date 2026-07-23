@@ -1,0 +1,203 @@
+---
+title: "List Blog Posts — NACOS OAU API Reference"
+sidebarTitle: "List Blogs"
+description: "Retrieve a paginated list of published blog posts, including author info, tags, like counts, and comment counts. No authentication required."
+---
+
+The **List Blogs** endpoint returns a paginated collection of published blog posts. Each item includes a short excerpt, author details, tag list, and engagement counters. Use this endpoint to build blog index pages, preview cards, or tag-filtered feeds.
+
+## `GET /v1/blogs`
+
+**Authorization:** None required. This endpoint is publicly accessible.
+
+---
+
+### Query Parameters
+
+<ParamField query="page" type="number" default="1">
+  The page number to retrieve. Must be a positive integer.
+</ParamField>
+
+<ParamField query="pageSize" type="number" default="20">
+  Number of blog posts per page. Minimum `1`, maximum `100`.
+</ParamField>
+
+---
+
+### TypeScript Fetch Example
+
+```typescript
+const params = new URLSearchParams({
+  page: "1",
+  pageSize: "20",
+});
+
+const response = await fetch(`https://api.nacosoau.org/v1/blogs?${params}`);
+const result = await response.json();
+
+if (!result.ok) {
+  throw new Error(`[${result.code}] ${result.message}`);
+}
+
+const { items, total, page, pageSize } = result.data;
+console.log(`Showing ${items.length} of ${total} posts`);
+```
+
+---
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean" required>
+  `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string" required>
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  The paginated result set.
+
+  <Expandable title="data">
+    <ResponseField name="items" type="BlogListItem[]" required>
+      Array of blog post summaries for the requested page.
+
+      <Expandable title="BlogListItem">
+        <ResponseField name="id" type="string" required>
+          Unique identifier for the blog post.
+        </ResponseField>
+
+        <ResponseField name="title" type="string" required>
+          The full title of the blog post.
+        </ResponseField>
+
+        <ResponseField name="slug" type="string" required>
+          URL-friendly identifier for the post. Use this value with the [Get Blog by Slug](/api/blogs/get-by-slug) endpoint.
+        </ResponseField>
+
+        <ResponseField name="excerpt" type="string" required>
+          A short plain-text preview of the post content, suitable for preview cards.
+        </ResponseField>
+
+        <ResponseField name="coverImage" type="string | null" required>
+          Absolute URL of the post's cover image, or `null` if no cover image is set.
+        </ResponseField>
+
+        <ResponseField name="author" type="object" required>
+          The user who authored the post.
+
+          <Expandable title="author">
+            <ResponseField name="userId" type="string" required>
+              Unique identifier of the author's user account.
+            </ResponseField>
+
+            <ResponseField name="displayName" type="string" required>
+              The author's public display name.
+            </ResponseField>
+
+            <ResponseField name="photoKey" type="string | null" required>
+              Key or URL for the author's profile photo, or `null` if none is set.
+            </ResponseField>
+
+            <ResponseField name="blueTick" type="boolean" required>
+              `true` if the author has a verified badge.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+
+        <ResponseField name="tags" type="string[]" required>
+          Array of topic tags associated with the post, e.g. `["javascript", "web"]`. May be empty.
+        </ResponseField>
+
+        <ResponseField name="publishedAt" type="string" required>
+          ISO 8601 UTC timestamp of when the post was published, e.g. `"2025-03-15T10:00:00Z"`.
+        </ResponseField>
+
+        <ResponseField name="likeCount" type="number" required>
+          Total number of likes the post has received.
+        </ResponseField>
+
+        <ResponseField name="commentCount" type="number" required>
+          Total number of approved comments on the post.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="total" type="number" required>
+      Total number of published blog posts across all pages.
+    </ResponseField>
+
+    <ResponseField name="page" type="number" required>
+      The current page number.
+    </ResponseField>
+
+    <ResponseField name="pageSize" type="number" required>
+      The number of items per page used for this response.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hx9z3v7kbm2p4q",
+  "data": {
+    "items": [
+      {
+        "id": "blog_01hx8a2c5def9g",
+        "title": "Getting Started with Open Source Contributions",
+        "slug": "getting-started-with-open-source-contributions",
+        "excerpt": "Learn how to make your first meaningful contribution to an open-source project, from finding good issues to opening your first pull request.",
+        "coverImage": "https://cdn.nacosoau.org/images/open-source-cover.jpg",
+        "author": {
+          "userId": "user_01hx7b1a2bcd3e",
+          "displayName": "Tunde Adeleke",
+          "photoKey": "avatars/user_01hx7b1a2bcd3e.jpg",
+          "blueTick": true
+        },
+        "tags": ["open-source", "git", "beginners"],
+        "publishedAt": "2025-04-10T09:30:00Z",
+        "likeCount": 84,
+        "commentCount": 12
+      },
+      {
+        "id": "blog_01hx8b3d6efg0h",
+        "title": "Understanding Big-O Notation for Interviews",
+        "slug": "understanding-big-o-notation-for-interviews",
+        "excerpt": "A practical guide to time and space complexity analysis with examples drawn from common coding interview problems.",
+        "coverImage": null,
+        "author": {
+          "userId": "user_01hx7c2b3cde4f",
+          "displayName": "Amara Okafor",
+          "photoKey": null,
+          "blueTick": false
+        },
+        "tags": ["algorithms", "interviews", "cs-fundamentals"],
+        "publishedAt": "2025-04-08T14:00:00Z",
+        "likeCount": 61,
+        "commentCount": 5
+      }
+    ],
+    "total": 47,
+    "page": 1,
+    "pageSize": 20
+  }
+}
+```
+
+---
+
+### Notable Error Cases
+
+| HTTP Status | `code`              | Cause                                                              |
+| ----------- | ------------------- | ------------------------------------------------------------------ |
+| `400`       | `VALIDATION_ERROR`  | `page` or `pageSize` is not a positive integer, or `pageSize` exceeds `100`. |
+| `500`       | `INTERNAL_ERROR`    | Unexpected server error. Retry with exponential back-off.          |
+
+<Tip>
+  To implement client-side pagination, compare `data.total` with `data.page * data.pageSize`. If the result is greater than zero, there are more pages to fetch.
+</Tip>

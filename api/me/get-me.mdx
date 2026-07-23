@@ -1,0 +1,204 @@
+---
+title: "Get Current User — Fetch the Authenticated User"
+sidebarTitle: "Get Me"
+description: "Retrieve the full MeView for the currently authenticated user, including profile, email preferences, notification count, and blue-tick status."
+---
+
+The `GET /v1/me` endpoint is the single source of truth for everything the authenticated user knows about themselves. It returns a unified `MeView` object containing their account details, profile data, email preferences, unread notification count, and verification blue-tick status. Call this after every login to hydrate your client-side user state, and re-call it whenever you need a fresh snapshot.
+
+## `GET /v1/me`
+
+### Authorization
+
+```
+Authorization: Bearer <nacos_jwt>
+```
+
+This endpoint requires a valid NACOS-issued JWT, **not** the Auth0 token. If the user has not yet been bootstrapped, call `POST /v1/auth/bootstrap` first.
+
+<Note>
+  If the user's account `state` is `SUSPENDED`, this endpoint still returns data — your UI should check `user.state` and gate access accordingly.
+</Note>
+
+### Request Parameters
+
+This endpoint takes no query parameters and no request body.
+
+### Request Example
+
+```typescript
+const response = await fetch("https://api.nacos.oau.edu.ng/v1/me", {
+  method: "GET",
+  headers: {
+    "Authorization": `Bearer ${nacosJwt}`,
+  },
+});
+
+const result = await response.json();
+
+if (!result.ok) {
+  console.error(`[${result.code}] ${result.message}`);
+} else {
+  const me = result.data; // MeView
+  console.log("Hello,", me.profile?.displayName ?? me.user.email);
+  console.log("Unread notifications:", me.unreadNotifications);
+}
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  Always `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  Unique identifier for this request.
+</ResponseField>
+
+<ResponseField name="data" type="MeView object">
+  The complete current-user view.
+
+  <Expandable title="data.user">
+    <ResponseField name="user.id" type="string">
+      The user's unique NACOS ID (UUID).
+    </ResponseField>
+
+    <ResponseField name="user.email" type="string">
+      The email address on the account.
+    </ResponseField>
+
+    <ResponseField name="user.role" type="string">
+      Permission level. One of `STUDENT`, `ADMIN`, `SUPER_ADMIN`.
+    </ResponseField>
+
+    <ResponseField name="user.state" type="string">
+      Account state. One of `UNVERIFIED`, `VERIFIED`, `SUSPENDED`.
+    </ResponseField>
+
+    <ResponseField name="user.emailVerified" type="boolean">
+      Whether the email address has been verified through Auth0.
+    </ResponseField>
+  </Expandable>
+
+  <Expandable title="data.profile (nullable)">
+    `null` if the user has not yet completed profile setup via `POST /v1/me/profile`.
+
+    <ResponseField name="profile.displayName" type="string">
+      The user's chosen display name.
+    </ResponseField>
+
+    <ResponseField name="profile.matricNumber" type="string | null">
+      The user's matriculation number, or `null` if not provided.
+    </ResponseField>
+
+    <ResponseField name="profile.level" type="number | null">
+      Academic level (e.g. `100`, `200`, …, `500`), or `null` if not provided.
+    </ResponseField>
+
+    <ResponseField name="profile.departmentId" type="string | null">
+      ID of the user's department, or `null` if not provided.
+    </ResponseField>
+
+    <ResponseField name="profile.photoKey" type="string | null">
+      Storage key for the user's profile photo, or `null` if none uploaded.
+    </ResponseField>
+
+    <ResponseField name="profile.bio" type="string | null">
+      Short biography text, or `null` if not set.
+    </ResponseField>
+
+    <ResponseField name="profile.socials" type="Record<string, string>">
+      A map of social platform names to profile URLs or handles (e.g. `{ "twitter": "https://twitter.com/username" }`). Empty object `{}` if none set.
+    </ResponseField>
+
+    <ResponseField name="profile.hideMatric" type="boolean">
+      Whether the matric number is hidden on the public profile.
+    </ResponseField>
+
+    <ResponseField name="profile.hideEmail" type="boolean">
+      Whether the email address is hidden on the public profile.
+    </ResponseField>
+
+    <ResponseField name="profile.hideLevel" type="boolean">
+      Whether the academic level is hidden on the public profile.
+    </ResponseField>
+  </Expandable>
+
+  <Expandable title="data.emailPreference">
+    <ResponseField name="emailPreference.announcements" type="boolean">
+      Whether the user receives announcement emails.
+    </ResponseField>
+
+    <ResponseField name="emailPreference.newsletter" type="boolean">
+      Whether the user receives newsletter emails.
+    </ResponseField>
+
+    <ResponseField name="emailPreference.eventReminders" type="boolean">
+      Whether the user receives event reminder emails.
+    </ResponseField>
+
+    <ResponseField name="emailPreference.blogActivity" type="boolean">
+      Whether the user receives emails about blog activity (comments, likes, etc.).
+    </ResponseField>
+
+    <ResponseField name="emailPreference.unsubscribedAll" type="boolean">
+      Master unsubscribe flag. When `true`, no marketing or notification emails are sent regardless of other preference values.
+    </ResponseField>
+  </Expandable>
+
+  <ResponseField name="data.blueTick" type="boolean">
+    `true` if the user has verified their matric number and is a confirmed NACOS member. Unlocks features like blog submission.
+  </ResponseField>
+
+  <ResponseField name="data.unreadNotifications" type="number">
+    Count of unread in-app notifications. Use this to drive notification badge UI.
+  </ResponseField>
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hwz4t2nxcgk5q8s3d9e7f1zu",
+  "data": {
+    "user": {
+      "id": "usr_01hwz3k9mxbfj4p7r2c8d6e0yt",
+      "email": "adewale.okonkwo@students.oauife.edu.ng",
+      "role": "STUDENT",
+      "state": "VERIFIED",
+      "emailVerified": true
+    },
+    "profile": {
+      "displayName": "Adewale Okonkwo",
+      "matricNumber": "CSC/2021/001",
+      "level": 300,
+      "departmentId": "dept_csc_oau",
+      "photoKey": "photos/usr_01hwz3k9mxbfj4p7r2c8d6e0yt/avatar.jpg",
+      "bio": "300-level Computer Science student passionate about open-source.",
+      "socials": {
+        "github": "https://github.com/adewale-dev",
+        "linkedin": "https://linkedin.com/in/adewale-okonkwo"
+      },
+      "hideMatric": false,
+      "hideEmail": true,
+      "hideLevel": false
+    },
+    "emailPreference": {
+      "announcements": true,
+      "newsletter": false,
+      "eventReminders": true,
+      "blogActivity": true,
+      "unsubscribedAll": false
+    },
+    "blueTick": true,
+    "unreadNotifications": 3
+  }
+}
+```
+
+### Error Cases
+
+| HTTP Status | `code`          | Description                                                                 |
+|-------------|-----------------|-----------------------------------------------------------------------------|
+| `401`       | `UNAUTHORIZED`  | The `Authorization` header is missing, expired, or contains an invalid JWT. |

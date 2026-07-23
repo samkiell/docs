@@ -1,47 +1,229 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with the NACOS OAU API in 5 Minutes"
+sidebarTitle: "Quickstart"
+description: "Make your first NACOS OAU API request in minutes. Fetch upcoming events and authenticate a user with Auth0 JWTs in this step-by-step guide."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
-
-## Prerequisites
-
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
+This guide walks you through the four essential steps to get a working NACOS OAU API integration: fetching public data without any credentials, wiring up Auth0 in your frontend, bootstrapping a NACOS user account, and finally making an authenticated request. By the end you'll have a solid foundation to build on.
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
 
-    ```bash
-    npm install your-package
-    ```
-  </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+### Make a public request
 
-    ```bash
-    your-cli init
-    ```
-  </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+Some endpoints are completely open — no token required. The upcoming events endpoint is a great place to start because it lets you confirm connectivity before touching any auth flow.
 
-    ```bash
-    your-cli start
-    ```
-  </Step>
+Send a `GET` request to `/v1/events/upcoming`:
+
+<CodeGroup>
+
+```typescript TypeScript (fetch)
+const BASE_URL = "https://api.nacos.oauife.edu.ng";
+
+async function getUpcomingEvents() {
+  const response = await fetch(`${BASE_URL}/v1/events/upcoming`);
+
+  if (!response.ok) {
+    throw new Error(`HTTP error — status: ${response.status}`);
+  }
+
+  const { ok, data, requestId } = await response.json();
+
+  if (!ok) {
+    throw new Error(`API error — requestId: ${requestId}`);
+  }
+
+  return data;
+}
+
+const events = await getUpcomingEvents();
+console.log(events);
+```
+
+```typescript TypeScript (axios)
+import axios from "axios";
+
+const BASE_URL = "https://api.nacos.oauife.edu.ng";
+
+async function getUpcomingEvents() {
+  const { data: envelope } = await axios.get(
+    `${BASE_URL}/v1/events/upcoming`
+  );
+
+  if (!envelope.ok) {
+    throw new Error(`API error — requestId: ${envelope.requestId}`);
+  }
+
+  return envelope.data;
+}
+
+const events = await getUpcomingEvents();
+console.log(events);
+```
+
+</CodeGroup>
+
+A successful response looks like this:
+
+```json
+{
+  "ok": true,
+  "data": [
+    {
+      "id": "evt_01j9kx2p",
+      "title": "NACOS Tech Fest 2025",
+      "description": "Annual technology festival for computing students.",
+      "startDate": "2025-09-12T10:00:00.000Z",
+      "location": "NACOS Hall, OAU Campus",
+      "registrationOpen": true
+    }
+  ],
+  "requestId": "req_f3a92c1d"
+}
+```
+
+<Note>
+  Public endpoints never require an `Authorization` header. See the full list of public routes in the [Authentication guide](/authentication#unauthenticated-vs-authenticated-endpoints).
+</Note>
+
+### Set up Auth0 in your frontend
+
+The NACOS OAU API uses Auth0 to issue JWTs. You need to configure an **Auth0 Single-Page Application** and obtain an access token before you can call any protected endpoint.
+
+Install the Auth0 SPA SDK if you haven't already:
+
+```bash
+npm install @auth0/auth0-spa-js
+```
+
+Then initialise the Auth0 client with your application's credentials:
+
+```typescript
+import { createAuth0Client } from "@auth0/auth0-spa-js";
+
+const auth0 = await createAuth0Client({
+  domain: "your-tenant.auth0.com",       // e.g. "example.auth0.com"
+  clientId: "YOUR_AUTH0_CLIENT_ID",
+  authorizationParams: {
+    audience: "your-api-audience",        // must match the API identifier in Auth0
+    redirect_uri: window.location.origin,
+  },
+});
+
+// Trigger the login redirect
+await auth0.loginWithRedirect();
+
+// After redirect back, handle the callback and retrieve the access token
+await auth0.handleRedirectCallback();
+const accessToken = await auth0.getTokenSilently();
+```
+
+<Warning>
+  Never hard-code your Auth0 **client secret** in frontend code. The SPA flow only uses your `clientId`, which is safe to expose. See the [Authentication guide](/authentication#token-expiry-and-refresh) for details on keeping tokens fresh.
+</Warning>
+
+### Bootstrap your NACOS user account
+
+Auth0 handles identity, but the NACOS API needs its own user record linked to your Auth0 account. Call `POST /v1/auth/bootstrap` once after a user's first login — or any time you need to retrieve their NACOS account. Send the Auth0 access token in the `Authorization` header along with the user's chosen display name.
+
+```typescript
+const BASE_URL = "https://api.nacos.oauife.edu.ng";
+
+async function bootstrapUser(accessToken: string, displayName: string) {
+  const response = await fetch(`${BASE_URL}/v1/auth/bootstrap`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ displayName }),
+  });
+
+  const envelope = await response.json();
+
+  if (!envelope.ok) {
+    throw new Error(
+      `Bootstrap failed [${envelope.code}]: ${envelope.message} — requestId: ${envelope.requestId}`
+    );
+  }
+
+  return envelope.data; // The NACOS user object
+}
+
+// Call it right after Auth0 login
+const nacosUser = await bootstrapUser(accessToken, "Ada Lovelace");
+console.log(nacosUser);
+```
+
+A successful bootstrap response looks like this:
+
+```json
+{
+  "ok": true,
+  "data": {
+    "id": "usr_01j9kz4q",
+    "email": "ada@example.com",
+    "displayName": "Ada Lovelace",
+    "role": "STUDENT",
+    "state": "UNVERIFIED",
+    "emailVerified": true
+  },
+  "requestId": "req_a1b2c3d4"
+}
+```
+
+<Note>
+  The bootstrap endpoint is idempotent — calling it again for an existing user simply returns their current NACOS account. You do **not** need to re-bootstrap on every login, only on the first login or if you don't yet have the user's NACOS profile cached.
+</Note>
+
+### Make an authenticated request
+
+With a valid access token, you can now call any protected endpoint. Attach the token as a `Bearer` credential in the `Authorization` header. Here's how to fetch the signed-in user's own profile from `GET /v1/me`:
+
+```typescript
+const BASE_URL = "https://api.nacos.oauife.edu.ng";
+
+async function getMyProfile(accessToken: string) {
+  const response = await fetch(`${BASE_URL}/v1/me`, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await response.json();
+
+  if (!envelope.ok) {
+    throw new Error(
+      `Request failed [${envelope.code}]: ${envelope.message}`
+    );
+  }
+
+  return envelope.data;
+}
+
+const profile = await getMyProfile(accessToken);
+console.log(profile.role);    // "STUDENT" | "ADMIN" | "SUPER_ADMIN"
+console.log(profile.state);   // "UNVERIFIED" | "VERIFIED" | "SUSPENDED"
+```
+
 </Steps>
 
 <Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
-
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
+  Avoid fetching a new access token on every API call — that adds unnecessary latency. After bootstrapping, store the JWT in your state manager (e.g. Zustand, Redux, React Context) or in `localStorage`, and use `auth0.getTokenSilently()` to get a cached or silently-refreshed token whenever you need it. See [Token expiry and refresh](/authentication#token-expiry-and-refresh) for the full pattern.
 </Tip>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication deep-dive" icon="lock" href="/authentication">
+    Learn the full auth flow — token lifecycle, the `apiFetch` helper, and error handling.
+  </Card>
+  <Card title="Response Envelope" icon="envelope" href="/concepts/response-envelope">
+    Understand the `ok / data / requestId` pattern used by every API response.
+  </Card>
+  <Card title="Events Guide" icon="calendar" href="/guides/events">
+    Register users for events, list past events, and manage event data.
+  </Card>
+  <Card title="User Profile Guide" icon="user" href="/guides/user-profile">
+    Read and update a member's profile, display name, and preferences.
+  </Card>
+</CardGroup>

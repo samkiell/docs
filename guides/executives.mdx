@@ -1,0 +1,188 @@
+---
+title: "Display NACOS OAU Executives and Leadership Team"
+sidebarTitle: "Executives"
+description: "Fetch and display the current and past NACOS OAU executive team. Show leadership profiles, positions, tenure history, and social links."
+---
+
+The executives endpoints give you access to every member of the NACOS OAU leadership team, both current and historical. Each executive belongs to a **tenure** — a governing period tied to an academic session (e.g. `"2024/2025"`) — so you can build anything from a simple "Meet the Team" section to a full interactive leadership archive.
+
+---
+
+## Get the current executives
+
+For most use cases — a homepage hero, an About page, or a contact directory — you only need the active tenure's executives. Call `GET /v1/executives/current` and you'll receive the full list of executives serving right now, with no authentication required.
+
+<CodeGroup>
+```ts TypeScript
+const response = await fetch("https://api.nacosoau.org/v1/executives/current");
+const executives = await response.json();
+
+console.log(executives);
+```
+
+```ts TypeScript (with error handling)
+async function getCurrentExecutives() {
+  const response = await fetch("https://api.nacosoau.org/v1/executives/current");
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch executives: ${response.status}`);
+  }
+
+  return response.json();
+}
+```
+</CodeGroup>
+
+**Sample response**
+
+```json
+[
+  {
+    "id": "exec_01j9k2m4p",
+    "displayName": "Adeola Fashola",
+    "position": "President",
+    "photoKey": "executives/adeola-fashola.jpg",
+    "bio": "Final-year Computer Science student and open-source advocate.",
+    "socials": {
+      "twitter": "https://twitter.com/adeolafashola",
+      "linkedin": "https://linkedin.com/in/adeolafashola",
+      "github": "https://github.com/adeolafashola"
+    },
+    "tenure": {
+      "id": "tenure_2024_2025",
+      "session": "2024/2025",
+      "startDate": "2024-09-01T00:00:00.000Z",
+      "endDate": "2025-08-31T00:00:00.000Z"
+    }
+  },
+  {
+    "id": "exec_01j9k2n7q",
+    "displayName": "Tomiwa Adeyemi",
+    "position": "Vice President",
+    "photoKey": "executives/tomiwa-adeyemi.jpg",
+    "bio": "300-level student passionate about community building and tech education.",
+    "socials": {
+      "twitter": "https://twitter.com/tomiwaadeyemi",
+      "linkedin": "https://linkedin.com/in/tomiwaadeyemi"
+    },
+    "tenure": {
+      "id": "tenure_2024_2025",
+      "session": "2024/2025",
+      "startDate": "2024-09-01T00:00:00.000Z",
+      "endDate": "2025-08-31T00:00:00.000Z"
+    }
+  }
+]
+```
+
+### Executive object fields
+
+<ResponseField name="id" type="string" required>
+  Unique identifier for this executive record.
+</ResponseField>
+
+<ResponseField name="displayName" type="string" required>
+  The executive's public display name, suitable for headings and profile cards.
+</ResponseField>
+
+<ResponseField name="position" type="string" required>
+  Their role in the leadership team (e.g. `"President"`, `"Secretary General"`).
+</ResponseField>
+
+<ResponseField name="photoKey" type="string" required>
+  A storage key for the executive's profile photo. Resolve this against your CDN or media base URL to produce a full image URL.
+</ResponseField>
+
+<ResponseField name="bio" type="string">
+  A short biographical note about the executive. May be `null` if not provided.
+</ResponseField>
+
+<ResponseField name="socials" type="object">
+  <Expandable title="Social link fields">
+    <ResponseField name="twitter" type="string">
+      Twitter/X profile URL.
+    </ResponseField>
+    <ResponseField name="linkedin" type="string">
+      LinkedIn profile URL.
+    </ResponseField>
+    <ResponseField name="github" type="string">
+      GitHub profile URL.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="tenure" type="object" required>
+  <Expandable title="Tenure fields">
+    <ResponseField name="id" type="string">
+      Unique identifier for the tenure.
+    </ResponseField>
+    <ResponseField name="session" type="string">
+      The academic session string, formatted as `"YYYY/YYYY"` (e.g. `"2024/2025"`).
+    </ResponseField>
+    <ResponseField name="startDate" type="string">
+      ISO 8601 timestamp for when the tenure began.
+    </ResponseField>
+    <ResponseField name="endDate" type="string">
+      ISO 8601 timestamp for when the tenure ends or ended.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<Tip>
+  On your About or Home page, call `/v1/executives/current` and map over the array to render profile cards. Use `photoKey` as the image source (resolved against your CDN), `position` as the card subtitle, and loop over `socials` to render icon links. Keep a separate "Past Leaders" page that links through to the tenure history.
+</Tip>
+
+---
+
+## Browse tenure history
+
+NACOS OAU has had many executive teams over the years. You can fetch the complete leadership history — all tenures with their executives — or drill into a single tenure by ID.
+
+### List all tenures
+
+`GET /v1/executives` returns every tenure on record, each with its full list of executives nested inside.
+
+```ts TypeScript
+const response = await fetch("https://api.nacosoau.org/v1/executives");
+const tenures = await response.json();
+
+// tenures is an array of tenure objects, each with an `executives` array
+tenures.forEach((tenure) => {
+  console.log(`Session ${tenure.session}: ${tenure.executives.length} executives`);
+});
+```
+
+### Get a single tenure
+
+If you already have a `tenureId` — for example, from the list above or from a URL parameter — use `GET /v1/executives/:tenureId` to fetch just that tenure's data.
+
+<CodeGroup>
+```ts TypeScript
+const tenureId = "tenure_2023_2024";
+const response = await fetch(`https://api.nacosoau.org/v1/executives/${tenureId}`);
+const tenure = await response.json();
+
+console.log(tenure.session);    // "2023/2024"
+console.log(tenure.executives); // array of executive objects
+```
+
+```ts TypeScript (dynamic route)
+async function getTenureById(tenureId: string) {
+  const response = await fetch(`https://api.nacosoau.org/v1/executives/${tenureId}`);
+
+  if (!response.ok) {
+    throw new Error(`Tenure not found: ${response.status}`);
+  }
+
+  return response.json();
+}
+```
+</CodeGroup>
+
+<Note>
+  Academic sessions follow the `"YYYY/YYYY"` format (e.g. `"2024/2025"`). When you display this string in your UI, you can use it verbatim as a label — no parsing needed. If you need to sort tenures chronologically, compare the `startDate` timestamps instead of the session strings.
+</Note>
+
+<Tip>
+  A clean pattern for a leadership archive is to render the list from `GET /v1/executives` as a timeline or accordion grouped by `session`. Clicking a session expands the executives for that tenure. You can also use the `tenureId` as a dynamic URL segment — e.g. `/executives/[tenureId]` — and fetch the detail view on demand.
+</Tip>

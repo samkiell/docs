@@ -1,0 +1,151 @@
+---
+title: "Get Event Detail — NACOS OAU API Reference"
+sidebarTitle: "Event Detail"
+description: "Fetch the full details of a single NACOS OAU event by its slug. Pass an optional auth token to retrieve the viewer's registration status."
+---
+
+The **Get Event Detail** endpoint retrieves the complete public record for a single event identified by its slug. This endpoint works for both upcoming and past events. Like the upcoming events list, it supports optional authentication — sending a valid Bearer token causes the `viewerRegistered` field to reflect whether the authenticated user is registered.
+
+## `GET /v1/events/:slug`
+
+**Authorization:** None required. Optionally include a Bearer token to populate `viewerRegistered`.
+
+---
+
+### Path Parameters
+
+<ParamField path="slug" type="string" required>
+  The URL-friendly slug of the event, e.g. `nacos-dev-bootcamp-web-track-2025`. Slugs are returned by the [Upcoming Events](/api/events/upcoming) and [Past Events](/api/events/past) listing endpoints.
+</ParamField>
+
+---
+
+### TypeScript Fetch Example
+
+```typescript
+async function getEventDetail(slug: string, token?: string) {
+  const headers: HeadersInit = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(
+    `https://api.nacosoau.org/v1/events/${encodeURIComponent(slug)}`,
+    { headers }
+  );
+
+  const result = await response.json();
+
+  if (!result.ok) {
+    if (result.code === "NOT_FOUND") {
+      return null;
+    }
+    throw new Error(`[${result.code}] ${result.message}`);
+  }
+
+  return result.data; // EventPublic
+}
+```
+
+---
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean" required>
+  `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string" required>
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  The full event detail object.
+
+  <Expandable title="data (EventPublic)">
+    <ResponseField name="id" type="string" required>
+      Unique identifier for the event. Use this `id` with the [Register for Event](/api/events/register) endpoint.
+    </ResponseField>
+
+    <ResponseField name="title" type="string" required>
+      The full title of the event.
+    </ResponseField>
+
+    <ResponseField name="slug" type="string" required>
+      The URL-friendly identifier for this event.
+    </ResponseField>
+
+    <ResponseField name="description" type="string" required>
+      Full description of the event. May contain HTML or Markdown.
+    </ResponseField>
+
+    <ResponseField name="location" type="string" required>
+      Venue or location string, e.g. `"NACOS Lab, Faculty of Technology, OAU"` or a virtual meeting URL.
+    </ResponseField>
+
+    <ResponseField name="startDate" type="string" required>
+      ISO 8601 UTC datetime of when the event begins or began.
+    </ResponseField>
+
+    <ResponseField name="endDate" type="string" required>
+      ISO 8601 UTC datetime of when the event ends or ended.
+    </ResponseField>
+
+    <ResponseField name="coverImage" type="string | null" required>
+      Absolute URL of the event's cover image, or `null` if none is set.
+    </ResponseField>
+
+    <ResponseField name="capacity" type="number | null" required>
+      Maximum number of attendees, or `null` if there is no capacity limit.
+    </ResponseField>
+
+    <ResponseField name="isFree" type="boolean" required>
+      `true` if the event is free to attend.
+    </ResponseField>
+
+    <ResponseField name="viewerRegistered" type="boolean" required>
+      `true` if the authenticated user is registered for this event. Always `false` when no valid Bearer token is provided, or for past events.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hy6h1d5sju0y2z",
+  "data": {
+    "id": "event_01hy4a1b2cde3f",
+    "title": "NACOS Dev Bootcamp — Web Track",
+    "slug": "nacos-dev-bootcamp-web-track-2025",
+    "description": "<p>A two-day intensive bootcamp covering modern frontend development with React and TypeScript. Open to all 100–300 level students.</p><p>Topics include: component design, state management, accessibility, and deploying to Vercel.</p>",
+    "location": "NACOS Lab, Faculty of Technology, OAU Ile-Ife",
+    "startDate": "2025-05-20T09:00:00Z",
+    "endDate": "2025-05-21T17:00:00Z",
+    "coverImage": "https://cdn.nacosoau.org/images/bootcamp-web-2025.jpg",
+    "capacity": 60,
+    "isFree": true,
+    "viewerRegistered": true
+  }
+}
+```
+
+---
+
+### Notable Error Cases
+
+| HTTP Status | `code`           | Cause                                                                                     |
+| ----------- | ---------------- | ----------------------------------------------------------------------------------------- |
+| `404`       | `NOT_FOUND`      | No event exists with the given slug. The event may have been deleted or the slug may be misspelled. |
+| `500`       | `INTERNAL_ERROR` | Unexpected server error. Retry with exponential back-off.                                 |
+
+<Note>
+  Event slugs are stable and will not change after an event is published. You can safely use them as canonical URL segments (e.g. `/events/nacos-dev-bootcamp-web-track-2025`) in your frontend router.
+</Note>
+
+<Tip>
+  Use the `id` from this response as the path parameter when calling `POST /v1/events/:id/register`. The registration endpoint uses `id`, not `slug`.
+</Tip>

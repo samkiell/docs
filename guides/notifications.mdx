@@ -1,0 +1,246 @@
+---
+title: "In-App Notifications Feed for NACOS OAU Members"
+sidebarTitle: "Notifications"
+description: "Fetch, display, and mark as read in-app notifications for authenticated users — including blog activity and platform updates."
+---
+
+The NACOS OAU platform sends in-app notifications to members when things happen that are relevant to them — for example, when a submitted blog post is approved or rejected, or when there are notable platform events. Your frontend is responsible for surfacing these notifications through a bell icon badge and a notification feed, keeping members informed without requiring them to poll for updates manually.
+
+## What Triggers a Notification
+
+Notifications are created automatically by the platform in response to events. Common triggers include:
+
+- **Blog post approved** — a submitted post passed admin review and is now published.
+- **Blog post rejected** — a submitted post was declined, typically with a reason.
+- **General platform updates** — announcements or activity from NACOS administrators.
+
+Each notification has a read/unread state that your UI should reflect. The total count of unread notifications is available as `unreadNotifications` in the `MeView` object returned by `GET /v1/me`.
+
+---
+
+## Fetching Notifications
+
+Call `GET /v1/me/notifications` to retrieve the paginated list of notifications for the authenticated user. Pass `page` and `pageSize` as query parameters to control pagination.
+
+<CodeGroup>
+```ts Request
+const page = 1;
+const pageSize = 20;
+
+const res = await fetch(
+  `https://api.nacsoau.com.ng/v1/me/notifications?page=${page}&pageSize=${pageSize}`,
+  {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  }
+);
+
+const data = await res.json();
+```
+
+```json Response
+{
+  "notifications": [
+    {
+      "id": "notif_01jaz7mx3p9q2r8t5y4w",
+      "title": "Blog post approved",
+      "message": "Your post \"Getting Started with Git\" has been approved and is now live.",
+      "read": false,
+      "createdAt": "2024-11-15T10:32:00.000Z"
+    },
+    {
+      "id": "notif_01jaz6nk1r7p4q9t3w2y",
+      "title": "Blog post rejected",
+      "message": "Your post \"My OAU Experience\" was not approved. Reason: Content needs more detail.",
+      "read": true,
+      "createdAt": "2024-11-13T08:15:00.000Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "pageSize": 20,
+    "total": 2,
+    "totalPages": 1
+  }
+}
+```
+</CodeGroup>
+
+### Pagination Parameters
+
+<ParamField query="page" type="number">
+  The page number to retrieve. Defaults to `1`.
+</ParamField>
+
+<ParamField query="pageSize" type="number">
+  The number of notifications per page. Defaults to `20`.
+</ParamField>
+
+### Notification Object Fields
+
+<ResponseField name="id" type="string">
+  Unique identifier for the notification. Use this when marking a single notification as read.
+</ResponseField>
+
+<ResponseField name="title" type="string">
+  Short heading for the notification, suitable for display in a compact list item.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  The full notification text. May include context such as the blog post title or a rejection reason.
+</ResponseField>
+
+<ResponseField name="read" type="boolean">
+  `true` if the user has already read this notification, `false` if it is unread.
+</ResponseField>
+
+<ResponseField name="createdAt" type="string (ISO 8601)">
+  The timestamp when the notification was created. Format this for your preferred locale before displaying it.
+</ResponseField>
+
+---
+
+## Showing the Unread Count
+
+Rather than counting unread items from the notifications list yourself, use the `unreadNotifications` field from `GET /v1/me`. This value is always accurate and is cheaply available alongside all other session data you already fetch on load.
+
+```ts
+const me = await fetchCurrentUser(accessToken);
+
+// Render a badge on your notification bell icon
+const unreadCount = me.unreadNotifications; // e.g. 3
+```
+
+<Note>
+  After calling any mark-as-read endpoint, re-fetch `GET /v1/me` to get the updated `unreadNotifications` count rather than decrementing it manually in local state. This keeps your count in sync with the server and handles edge cases like concurrent sessions.
+</Note>
+
+---
+
+## Marking a Single Notification as Read
+
+Call `PATCH /v1/me/notifications/:id/read` to mark one specific notification as read. This is useful when a user opens or clicks on an individual notification.
+
+<CodeGroup>
+```ts Request
+const notificationId = "notif_01jaz7mx3p9q2r8t5y4w";
+
+const res = await fetch(
+  `https://api.nacsoau.com.ng/v1/me/notifications/${notificationId}/read`,
+  {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  }
+);
+
+if (res.ok) {
+  // Optimistically update local state, then re-fetch unread count
+  markNotificationReadLocally(notificationId);
+  refreshUnreadCount();
+}
+```
+
+```json Response (200 OK)
+{
+  "id": "notif_01jaz7mx3p9q2r8t5y4w",
+  "read": true
+}
+```
+</CodeGroup>
+
+---
+
+## Marking All Notifications as Read
+
+Call `POST /v1/me/notifications/read-all` to mark every unread notification as read in one go. Use this for a "Mark all as read" button in your notification panel.
+
+<CodeGroup>
+```ts Request
+const res = await fetch(
+  "https://api.nacsoau.com.ng/v1/me/notifications/read-all",
+  {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  }
+);
+
+if (res.ok) {
+  // Reset badge count and refresh the notification list
+  setUnreadCount(0);
+  refetchNotifications();
+}
+```
+
+```json Response (200 OK)
+{
+  "updatedCount": 3
+}
+```
+</CodeGroup>
+
+---
+
+## UI Pattern: Badge, Dropdown, and Refresh
+
+A notification UI typically consists of two parts: a bell icon with an unread badge in the navigation bar, and a dropdown or dedicated page showing the full notification list.
+
+```tsx
+function NotificationBell({ unreadCount }: { unreadCount: number }) {
+  return (
+    <button
+      aria-label={`Notifications — ${unreadCount} unread`}
+      className="relative"
+      onClick={openNotificationPanel}
+    >
+      <BellIcon className="h-6 w-6" />
+      {unreadCount > 0 && (
+        <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs text-white">
+          {unreadCount > 99 ? "99+" : unreadCount}
+        </span>
+      )}
+    </button>
+  );
+}
+```
+
+Follow this sequence when the user opens the notification panel:
+
+<Steps>
+  <Step title="Open the panel and load notifications">
+    Call `GET /v1/me/notifications?page=1&pageSize=20` when the panel opens. Display a loading skeleton while the request is in flight.
+  </Step>
+
+  <Step title="Render unread items prominently">
+    Use the `read` field on each notification to style unread items differently — a bold title, a coloured dot, or a highlighted background row all work well.
+  </Step>
+
+  <Step title="Mark as read on interaction">
+    When the user clicks a single notification, call `PATCH /v1/me/notifications/:id/read`. When they click "Mark all as read", call `POST /v1/me/notifications/read-all`.
+  </Step>
+
+  <Step title="Refresh the unread count">
+    After any mark-as-read action, re-fetch `GET /v1/me` and update your local `unreadNotifications` state to keep the bell badge accurate.
+
+    ```ts
+    async function handleMarkAllRead() {
+      await fetch("https://api.nacsoau.com.ng/v1/me/notifications/read-all", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+
+      // Refresh session data so badge count resets
+      const me = await fetchCurrentUser(accessToken);
+      setUnreadCount(me.unreadNotifications); // Will be 0
+    }
+    ```
+  </Step>
+</Steps>
+
+<Tip>
+  If your app uses a real-time layer (e.g. WebSockets or server-sent events), listen for notification events there and call `GET /v1/me` in response to bump the badge count without the user needing to refresh the page.
+</Tip>

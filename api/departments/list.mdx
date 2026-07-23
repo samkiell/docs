@@ -1,0 +1,260 @@
+---
+title: "List & Get Departments | NACOS OAU API Reference"
+sidebarTitle: "Departments"
+description: "Fetch all departments or retrieve a single department by slug, including its full course list and lecturers. Both endpoints are public and require no auth."
+---
+
+The departments endpoints expose information about academic departments relevant to NACOS OAU members. The list endpoint returns a lightweight summary of all departments, while the detail endpoint returns a full record for a single department — including its courses (with level and semester) and associated lecturers. Both endpoints are public and do not require authentication.
+
+---
+
+## `GET /v1/departments`
+
+Returns a summary list of all departments.
+
+**Authorization:** None — publicly accessible.
+
+### Query Parameters
+
+This endpoint accepts no query parameters.
+
+### TypeScript Fetch Example
+
+```typescript
+const res = await fetch("https://api.nacosoau.org/v1/departments");
+const { ok, data, requestId } = await res.json();
+
+if (!ok) throw new Error(`Request failed [${requestId}]`);
+
+// data is DepartmentSummary[]
+for (const dept of data) {
+  console.log(dept.name, dept.slug);
+}
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  `true` when the request succeeded.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  Array of department summary objects.
+
+  <Expandable title="DepartmentSummary">
+    <ResponseField name="id" type="string">
+      Unique identifier for the department.
+    </ResponseField>
+
+    <ResponseField name="name" type="string">
+      Full display name of the department, e.g. `"Computer Science"`.
+    </ResponseField>
+
+    <ResponseField name="slug" type="string">
+      URL-safe lowercase identifier for the department, e.g. `"computer-science"`. Use this value to call `GET /v1/departments/:slug`.
+    </ResponseField>
+
+    <ResponseField name="description" type="string | null">
+      A short description of the department. `null` if not set.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKPM3FGQR7WVNE48S6TYD",
+  "data": [
+    {
+      "id": "dept_01HZ9XKP3FG",
+      "name": "Computer Science",
+      "slug": "computer-science",
+      "description": "Covers algorithms, data structures, software engineering, and systems programming."
+    },
+    {
+      "id": "dept_01HZ9XKQ7HR",
+      "name": "Computer Engineering",
+      "slug": "computer-engineering",
+      "description": null
+    }
+  ]
+}
+```
+
+---
+
+## `GET /v1/departments/:slug`
+
+Returns the full detail record for a single department, including its courses and lecturers.
+
+**Authorization:** None — publicly accessible.
+
+### Path Parameters
+
+<ParamField path="slug" type="string" required>
+  The URL-safe slug of the department, e.g. `computer-science`. Retrieve available slugs from `GET /v1/departments`.
+</ParamField>
+
+### TypeScript Fetch Example
+
+```typescript
+const slug = "computer-science";
+
+const res = await fetch(`https://api.nacosoau.org/v1/departments/${slug}`);
+const { ok, data, requestId } = await res.json();
+
+if (!ok) throw new Error(`Request failed [${requestId}]`);
+
+// Filter 400-level, first-semester courses
+const courses400 = data.courses.filter(
+  (c) => c.level === 400 && c.semester === 1
+);
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  `true` when the request succeeded.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Full department detail record.
+
+  <Expandable title="DepartmentDetail">
+    <ResponseField name="id" type="string">
+      Unique identifier for the department.
+    </ResponseField>
+
+    <ResponseField name="name" type="string">
+      Full display name of the department.
+    </ResponseField>
+
+    <ResponseField name="slug" type="string">
+      URL-safe slug for the department.
+    </ResponseField>
+
+    <ResponseField name="description" type="string | null">
+      A short description of the department. `null` if not set.
+    </ResponseField>
+
+    <ResponseField name="courses" type="object[]">
+      All courses associated with this department.
+
+      <Expandable title="Course">
+        <ResponseField name="id" type="string">
+          Unique identifier for the course.
+        </ResponseField>
+
+        <ResponseField name="code" type="string">
+          Official course code, e.g. `"CSC 401"`.
+        </ResponseField>
+
+        <ResponseField name="title" type="string">
+          Full course title, e.g. `"Compiler Construction"`.
+        </ResponseField>
+
+        <ResponseField name="level" type="number">
+          Student level the course belongs to: `100`, `200`, `300`, `400`, or `500`.
+        </ResponseField>
+
+        <ResponseField name="semester" type="1 | 2">
+          The semester in which the course is offered. `1` for first semester, `2` for second semester.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="lecturers" type="object[]">
+      Lecturers associated with this department.
+
+      <Expandable title="Lecturer">
+        <ResponseField name="id" type="string">
+          Unique identifier for the lecturer record.
+        </ResponseField>
+
+        <ResponseField name="name" type="string">
+          Full name of the lecturer.
+        </ResponseField>
+
+        <ResponseField name="title" type="string">
+          Academic title or honorific, e.g. `"Prof."`, `"Dr."`, `"Mr."`.
+        </ResponseField>
+
+        <ResponseField name="photoKey" type="string | null">
+          Storage key for the lecturer's photo. Resolve using your CDN base. `null` if not available.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKQM4HGTR8XWOF59T7UZE",
+  "data": {
+    "id": "dept_01HZ9XKP3FG",
+    "name": "Computer Science",
+    "slug": "computer-science",
+    "description": "Covers algorithms, data structures, software engineering, and systems programming.",
+    "courses": [
+      {
+        "id": "course_01HZ9XKP3FG",
+        "code": "CSC 401",
+        "title": "Compiler Construction",
+        "level": 400,
+        "semester": 1
+      },
+      {
+        "id": "course_01HZ9XKQ7HR",
+        "code": "CSC 402",
+        "title": "Distributed Systems",
+        "level": 400,
+        "semester": 2
+      },
+      {
+        "id": "course_01HZ9XKR8JS",
+        "code": "CSC 201",
+        "title": "Data Structures",
+        "level": 200,
+        "semester": 1
+      }
+    ],
+    "lecturers": [
+      {
+        "id": "lect_01HZ9XKP3FG",
+        "name": "Adekunle Bello",
+        "title": "Prof.",
+        "photoKey": "photos/lecturers/adekunle-bello.jpg"
+      },
+      {
+        "id": "lect_01HZ9XKQ7HR",
+        "name": "Ngozi Eze",
+        "title": "Dr.",
+        "photoKey": null
+      }
+    ]
+  }
+}
+```
+
+### Error Responses
+
+| HTTP Status | Code | Description |
+|---|---|---|
+| `404 Not Found` | `NOT_FOUND` | No department exists with the given `slug`. |
+
+<Note>
+  Slugs are stable identifiers — safe to embed in page routes (e.g. `/departments/computer-science`) and bookmarked URLs.
+</Note>

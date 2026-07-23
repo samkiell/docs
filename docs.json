@@ -1,72 +1,132 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mintlify Starter Kit",
+  "name": "NACOS OAU API",
+  "theme": "luma",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#1A6BCC",
+    "light": "#E8F1FB",
+    "dark": "#0F3D7A"
   },
   "favicon": "/favicon.svg",
   "navigation": {
-    "pages": [
+    "tabs": [
       {
-        "group": "Getting Started",
-        "pages": [
-          "index",
-          "quickstart"
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/response-envelope",
+              "concepts/error-codes",
+              "concepts/pagination",
+              "concepts/rate-limits"
+            ]
+          },
+          {
+            "group": "User & Profile",
+            "pages": [
+              "guides/user-profile",
+              "guides/matric-verification",
+              "guides/notifications",
+              "guides/email-preferences"
+            ]
+          },
+          {
+            "group": "Content",
+            "pages": [
+              "guides/blogs",
+              "guides/events",
+              "guides/announcements"
+            ]
+          },
+          {
+            "group": "Organization",
+            "pages": [
+              "guides/executives",
+              "guides/departments",
+              "guides/newsletter"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Auth",
+            "pages": [
+              "api/auth/bootstrap"
+            ]
+          },
+          {
+            "group": "Me",
+            "pages": [
+              "api/me/get-me",
+              "api/me/profile",
+              "api/me/verify-matric",
+              "api/me/notifications",
+              "api/me/email-preferences",
+              "api/me/blogs",
+              "api/me/deletion"
+            ]
+          },
+          {
+            "group": "Blogs",
+            "pages": [
+              "api/blogs/list",
+              "api/blogs/get-by-slug",
+              "api/blogs/comments",
+              "api/blogs/likes"
+            ]
+          },
+          {
+            "group": "Events",
+            "pages": [
+              "api/events/upcoming",
+              "api/events/past",
+              "api/events/detail",
+              "api/events/register"
+            ]
+          },
+          {
+            "group": "Announcements",
+            "pages": [
+              "api/announcements/list",
+              "api/announcements/pinned",
+              "api/announcements/detail"
+            ]
+          },
+          {
+            "group": "Organization",
+            "pages": [
+              "api/executives/list",
+              "api/departments/list",
+              "api/newsletter/issues"
+            ]
+          },
+          {
+            "group": "Utilities",
+            "pages": [
+              "api/unsubscribe",
+              "api/health"
+            ]
+          }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://app.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-      "copy",
-      "view",
-      "chatgpt",
-      "claude",
-      "perplexity",
-      "mcp",
-      "cursor",
-      "vscode"
     ]
   },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/samkiell/nacosbackend"
     }
   }
 }

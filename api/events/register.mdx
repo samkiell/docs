@@ -1,0 +1,162 @@
+---
+title: "Register for an Event — NACOS OAU API Reference"
+sidebarTitle: "Register"
+description: "Register the authenticated user for a NACOS OAU event by event ID. Returns a registration confirmation. Errors on duplicate registration or full capacity."
+---
+
+The **Register for Event** endpoint enrolls the authenticated user in an event. Registration is idempotent within a single attempt but will return a `409 Conflict` on any subsequent attempt — you cannot register twice. Before calling this endpoint, check `viewerRegistered` on the event detail to avoid unnecessary requests. There is no request body; all required data is derived from the authenticated user's session and the event ID in the path.
+
+## `POST /v1/events/:id/register`
+
+**Authorization:** Required — Bearer token in the `Authorization` header.
+
+<Warning>
+  This endpoint is rate-limited to **3 requests per minute per IP address**. Exceeding this limit returns a `429 Too Many Requests` response. Do not retry registration requests aggressively — show a confirmation prompt before submitting.
+</Warning>
+
+---
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The unique identifier (`id`) of the event to register for. Obtain this from the [Get Event Detail](/api/events/detail) or [Upcoming Events](/api/events/upcoming) responses. Note: this endpoint uses the event's `id`, **not** its `slug`.
+</ParamField>
+
+<Note>
+  This endpoint has **no request body**. Send the request with no `Content-Type` header and an empty body.
+</Note>
+
+---
+
+### TypeScript Fetch Example
+
+```typescript
+interface RegistrationResult {
+  registrationId: string;
+  eventId: string;
+  registeredAt: string; // ISO 8601
+}
+
+async function registerForEvent(
+  eventId: string,
+  token: string
+): Promise<RegistrationResult> {
+  const response = await fetch(
+    `https://api.nacosoau.org/v1/events/${eventId}/register`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  const result = await response.json();
+
+  if (!result.ok) {
+    switch (result.code) {
+      case "CONFLICT":
+        throw new Error("You are already registered for this event.");
+      case "BAD_REQUEST":
+        throw new Error(result.message); // capacity full or registration closed
+      case "UNAUTHORIZED":
+        throw new Error("Please sign in to register for events.");
+      default:
+        throw new Error(`[${result.code}] ${result.message}`);
+    }
+  }
+
+  return result.data;
+}
+```
+
+---
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean" required>
+  `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string" required>
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  The registration confirmation record.
+
+  <Expandable title="data">
+    <ResponseField name="registrationId" type="string" required>
+      Unique identifier for this registration record. Store this if you need to reference the registration later (e.g. for cancellation, if that endpoint becomes available).
+    </ResponseField>
+
+    <ResponseField name="eventId" type="string" required>
+      The `id` of the event the user was registered for. Matches the `:id` path parameter.
+    </ResponseField>
+
+    <ResponseField name="registeredAt" type="string" required>
+      ISO 8601 UTC timestamp of when the registration was created, e.g. `"2025-05-01T14:22:00Z"`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### JSON Response Example
+
+**Successful registration:**
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hy7i2e6tku1z3a",
+  "data": {
+    "registrationId": "reg_01hy7j3f7ulv2a4b",
+    "eventId": "event_01hy4a1b2cde3f",
+    "registeredAt": "2025-05-01T14:22:00Z"
+  }
+}
+```
+
+**Error — already registered (409):**
+
+```json
+{
+  "ok": false,
+  "code": "CONFLICT",
+  "message": "You are already registered for this event.",
+  "requestId": "req_01hy7k4g8vmw3b5c"
+}
+```
+
+**Error — event at capacity (400):**
+
+```json
+{
+  "ok": false,
+  "code": "BAD_REQUEST",
+  "message": "This event has reached maximum capacity and is no longer accepting registrations.",
+  "requestId": "req_01hy7l5h9wnx4c6d"
+}
+```
+
+---
+
+### Notable Error Cases
+
+| HTTP Status | `code`           | Cause                                                                                                                          |
+| ----------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `400`       | `BAD_REQUEST`    | The event has reached its capacity limit, or event registration has been closed by an administrator.                           |
+| `401`       | `UNAUTHORIZED`   | No Bearer token provided, or the token is expired or invalid.                                                                  |
+| `404`       | `NOT_FOUND`      | No event exists with the given `id`.                                                                                           |
+| `409`       | `CONFLICT`       | The authenticated user is already registered for this event. Check `viewerRegistered` before calling this endpoint.            |
+| `429`       | `RATE_LIMITED`   | The IP address has exceeded 3 registration requests per minute. The response includes a `Retry-After` header.                  |
+| `500`       | `INTERNAL_ERROR` | Unexpected server error. Retry with exponential back-off.                                                                      |
+
+<Tip>
+  Before rendering a "Register" button, fetch the event detail with the user's Bearer token and check `viewerRegistered`. If it is `true`, show a "You're registered" indicator instead of the register button. This avoids a round-trip `409` error on double-clicks.
+</Tip>
+
+<Warning>
+  After a successful registration, update `viewerRegistered` to `true` in your local state or refetch the event detail — the in-flight event object will not update automatically. Failing to do so may allow the user to attempt double registration.
+</Warning>

@@ -1,0 +1,129 @@
+---
+title: "Rate Limits and Throttling in the NACOS OAU API"
+sidebarTitle: "Rate Limits"
+description: "Understand per-route rate limits, RateLimit headers, and how to handle 429 responses gracefully in your frontend integration."
+---
+
+Every route under `/v1` is rate-limited to protect the API from abuse and to ensure fair access for all users. Limits vary by route — sensitive or expensive endpoints have tighter caps than general-purpose ones. When you exceed a limit the API responds with HTTP `429` and a `RATE_LIMITED` error code, along with headers that tell you exactly how long to wait before retrying.
+
+## Rate limit table
+
+| Route | Limit | Keyed by |
+|---|---|---|
+| `/v1/*` (all other routes) | 120 requests / min | IP address |
+| `/v1/auth/bootstrap` | 20 requests / min | IP address |
+| `/v1/admin/*` | 60 requests / min | `userId` (falls back to IP if unauthenticated) |
+| `/v1/blogs/:id/comments` | 5 requests / min | `userId` (falls back to IP if unauthenticated) |
+| `/v1/events/:id/register` | 3 requests / min | IP address |
+| `/v1/webhooks/*` | No limit | Not throttled |
+
+<Note>
+  The **3 requests/min** cap on `/v1/events/:id/register` is intentionally strict to prevent registration spam. If your UI triggers this endpoint more than once per user action, check for accidental double-submits (e.g. missing loading states or unguarded button clicks).
+</Note>
+
+## Rate limit response headers
+
+The API includes rate limit headers on **every response** — not just 429s. Reading these headers lets you stay ahead of the limit and avoid hitting it in the first place.
+
+| Header | Description |
+|---|---|
+| `RateLimit-Limit` | The maximum number of requests allowed in the current window. |
+| `RateLimit-Remaining` | The number of requests you have left in the current window. |
+| `RateLimit-Reset` | A Unix timestamp (seconds) indicating when the current window resets and `RateLimit-Remaining` returns to its maximum. |
+| `Retry-After` | **Only on 429 responses.** The number of seconds you must wait before retrying the request. |
+
+## What a 429 response looks like
+
+When you are rate limited, the API returns HTTP `429` with the standard error envelope:
+
+```json
+{
+  "ok": false,
+  "code": "RATE_LIMITED",
+  "message": "too many requests",
+  "requestId": "01JBKZ4NVGPWQXT5Y8M3R6HVFE"
+}
+```
+
+The `Retry-After` header on the same response tells you how many seconds to wait:
+
+```
+HTTP/1.1 429 Too Many Requests
+Retry-After: 23
+RateLimit-Limit: 120
+RateLimit-Remaining: 0
+RateLimit-Reset: 1736500800
+```
+
+## Handling a 429 in TypeScript
+
+The example below wraps a request so that it automatically waits the server-specified delay and retries once when rate-limited:
+
+```typescript
+async function nacosRequestWithRetry<T>(
+  url: string,
+  options?: RequestInit,
+  maxRetries = 1,
+): Promise<T> {
+  let attempt = 0;
+
+  while (attempt <= maxRetries) {
+    const res = await fetch(url, options);
+
+    if (res.status === 429) {
+      const retryAfter = Number(res.headers.get("Retry-After") ?? "5");
+      console.warn(`Rate limited. Retrying in ${retryAfter}s… (attempt ${attempt + 1})`);
+
+      if (attempt < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, retryAfter * 1000));
+        attempt++;
+        continue;
+      }
+    }
+
+    const body = await res.json();
+
+    if (!body.ok) {
+      throw new Error(`[${body.code}] ${body.message} (requestId: ${body.requestId})`);
+    }
+
+    return body.data as T;
+  }
+
+  throw new Error("Exceeded maximum retries due to rate limiting.");
+}
+```
+
+<Expandable title="Proactively checking RateLimit-Remaining before sending">
+
+If you want to avoid hitting the limit at all, you can track `RateLimit-Remaining` across responses and pause requests before it reaches zero:
+
+```typescript
+let remainingRequests = Infinity;
+let resetTimestamp = 0;
+
+async function guardedFetch(url: string, options?: RequestInit): Promise<Response> {
+  if (remainingRequests === 0 && Date.now() < resetTimestamp * 1000) {
+    const waitMs = resetTimestamp * 1000 - Date.now();
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+
+  const res = await fetch(url, options);
+
+  // Update counters from every response
+  remainingRequests = Number(res.headers.get("RateLimit-Remaining") ?? Infinity);
+  resetTimestamp = Number(res.headers.get("RateLimit-Reset") ?? 0);
+
+  return res;
+}
+```
+
+</Expandable>
+
+## The bootstrap endpoint
+
+`/v1/auth/bootstrap` has the strictest limit in the API — **20 requests per minute per IP**. This endpoint is designed to be called **once per login session** to initialise the user's auth state. Do not call it on every page load, every navigation, or inside a React `useEffect` that reruns on route changes.
+
+<Warning>
+  Calling `/v1/auth/bootstrap` inside a top-level component or on every page render is the most common cause of hitting the 20/min cap. Call it exactly once — when the user completes the login flow — then store the result in client-side state (e.g. React context, Zustand, or a cookie) for the rest of the session.
+</Warning>

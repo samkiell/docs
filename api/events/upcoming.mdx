@@ -1,0 +1,159 @@
+---
+title: "List Upcoming Events — NACOS OAU API Reference"
+sidebarTitle: "Upcoming Events"
+description: "Retrieve all upcoming NACOS OAU events in a single non-paginated response. Optionally include an auth token to see whether the viewer is registered."
+---
+
+The **List Upcoming Events** endpoint returns every event with a start date in the future, sorted by `startDate` ascending. The result is not paginated because the total count of active upcoming events is expected to remain small. If the request includes a valid Bearer token, the `viewerRegistered` field on each event will reflect the authenticated user's registration status; otherwise it is always `false`.
+
+## `GET /v1/events/upcoming`
+
+**Authorization:** None required. Optionally include a Bearer token to populate `viewerRegistered`.
+
+---
+
+### Query Parameters
+
+This endpoint accepts no query parameters.
+
+---
+
+### TypeScript Fetch Example
+
+```typescript
+async function getUpcomingEvents(token?: string) {
+  const headers: HeadersInit = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const response = await fetch("https://api.nacosoau.org/v1/events/upcoming", {
+    headers,
+  });
+
+  const result = await response.json();
+
+  if (!result.ok) {
+    throw new Error(`[${result.code}] ${result.message}`);
+  }
+
+  return result.data; // EventPublic[]
+}
+```
+
+---
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean" required>
+  `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string" required>
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="EventPublic[]" required>
+  Array of all upcoming events, ordered by `startDate` ascending. Returns an empty array `[]` when no upcoming events are scheduled.
+
+  <Expandable title="EventPublic">
+    <ResponseField name="id" type="string" required>
+      Unique identifier for the event.
+    </ResponseField>
+
+    <ResponseField name="title" type="string" required>
+      The full title of the event.
+    </ResponseField>
+
+    <ResponseField name="slug" type="string" required>
+      URL-friendly identifier for the event. Use this with the [Get Event Detail](/api/events/detail) endpoint.
+    </ResponseField>
+
+    <ResponseField name="description" type="string" required>
+      Full description of the event, which may contain HTML or Markdown.
+    </ResponseField>
+
+    <ResponseField name="location" type="string" required>
+      Venue or location string, e.g. `"NACOS Lab, Faculty of Technology, OAU"` or a virtual meeting URL.
+    </ResponseField>
+
+    <ResponseField name="startDate" type="string" required>
+      ISO 8601 UTC datetime of when the event begins, e.g. `"2025-05-20T10:00:00Z"`.
+    </ResponseField>
+
+    <ResponseField name="endDate" type="string" required>
+      ISO 8601 UTC datetime of when the event ends.
+    </ResponseField>
+
+    <ResponseField name="coverImage" type="string | null" required>
+      Absolute URL of the event's cover image, or `null` if none is set.
+    </ResponseField>
+
+    <ResponseField name="capacity" type="number | null" required>
+      Maximum number of attendees, or `null` if the event has no capacity limit.
+    </ResponseField>
+
+    <ResponseField name="isFree" type="boolean" required>
+      `true` if the event is free to attend. Payment handling, if required, is managed outside this API.
+    </ResponseField>
+
+    <ResponseField name="viewerRegistered" type="boolean" required>
+      `true` if the authenticated user is already registered for this event. Always `false` when no valid Bearer token is provided.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hy4f9b3qhs8w0x",
+  "data": [
+    {
+      "id": "event_01hy4a1b2cde3f",
+      "title": "NACOS Dev Bootcamp — Web Track",
+      "slug": "nacos-dev-bootcamp-web-track-2025",
+      "description": "<p>A two-day intensive bootcamp covering modern frontend development with React and TypeScript. Open to all 100–300 level students.</p>",
+      "location": "NACOS Lab, Faculty of Technology, OAU Ile-Ife",
+      "startDate": "2025-05-20T09:00:00Z",
+      "endDate": "2025-05-21T17:00:00Z",
+      "coverImage": "https://cdn.nacosoau.org/images/bootcamp-web-2025.jpg",
+      "capacity": 60,
+      "isFree": true,
+      "viewerRegistered": false
+    },
+    {
+      "id": "event_01hy4b2c3def4g",
+      "title": "Tech Career Fair — Industry Night",
+      "slug": "tech-career-fair-industry-night-2025",
+      "description": "<p>Meet recruiters from top Nigerian and international tech companies. Bring your CV and be ready to network.</p>",
+      "location": "Oduduwa Hall, OAU Ile-Ife",
+      "startDate": "2025-06-05T16:00:00Z",
+      "endDate": "2025-06-05T21:00:00Z",
+      "coverImage": "https://cdn.nacosoau.org/images/career-fair-2025.jpg",
+      "capacity": null,
+      "isFree": true,
+      "viewerRegistered": true
+    }
+  ]
+}
+```
+
+---
+
+### Notable Error Cases
+
+| HTTP Status | `code`           | Cause                                                     |
+| ----------- | ---------------- | --------------------------------------------------------- |
+| `500`       | `INTERNAL_ERROR` | Unexpected server error. Retry with exponential back-off. |
+
+<Note>
+  An empty `data` array (`[]`) with `ok: true` is a valid response — it simply means no events are currently scheduled. Handle this case in your UI by rendering an appropriate empty state rather than treating it as an error.
+</Note>
+
+<Tip>
+  Convert `startDate` and `endDate` to the user's local timezone on the client using `Intl.DateTimeFormat` or a library such as `date-fns-tz`. All datetimes from this API are UTC.
+</Tip>

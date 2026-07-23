@@ -1,0 +1,304 @@
+---
+title: "Notifications — List, Read, and Dismiss Notifications"
+sidebarTitle: "Notifications"
+description: "Fetch paginated in-app notifications, mark a single notification as read, or bulk-dismiss all unread notifications with a single request."
+---
+
+The notifications endpoints give users visibility into activity relevant to their account — blog status changes, announcements, and other system events. Notifications are delivered in reverse chronological order. The `unreadNotifications` count on `GET /v1/me` tells you how many unread notifications exist; use these endpoints to display and acknowledge them. Three operations are available: list all notifications (paginated), mark one as read, or mark all as read at once.
+
+---
+
+## `GET /v1/me/notifications` — List Notifications
+
+Fetches a paginated list of notifications for the authenticated user, ordered newest-first.
+
+### Authorization
+
+```
+Authorization: Bearer <nacos_jwt>
+```
+
+### Query Parameters
+
+<ParamField query="page" type="number">
+  The page number to retrieve. Defaults to `1`. Must be a positive integer.
+</ParamField>
+
+<ParamField query="pageSize" type="number">
+  Number of notifications per page. Defaults to `20`. Maximum allowed value is `100`.
+</ParamField>
+
+### Request Example
+
+```typescript
+const page = 1;
+const pageSize = 20;
+
+const response = await fetch(
+  `https://api.nacos.oau.edu.ng/v1/me/notifications?page=${page}&pageSize=${pageSize}`,
+  {
+    method: "GET",
+    headers: {
+      "Authorization": `Bearer ${nacosJwt}`,
+    },
+  }
+);
+
+const result = await response.json();
+
+if (!result.ok) {
+  console.error(`[${result.code}] ${result.message}`);
+} else {
+  const { items, total, page, pageSize, totalPages } = result.data;
+  console.log(`Showing ${items.length} of ${total} notifications`);
+}
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  Always `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  Unique identifier for this request.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Paginated notification result.
+
+  <Expandable title="data fields">
+    <ResponseField name="items" type="array">
+      Array of notification objects for the current page.
+
+      <Expandable title="notification object">
+        <ResponseField name="id" type="string">
+          Unique notification ID.
+        </ResponseField>
+
+        <ResponseField name="type" type="string">
+          A machine-readable string identifying the kind of notification, e.g. `"BLOG_APPROVED"`, `"BLOG_REJECTED"`, `"ANNOUNCEMENT"`.
+        </ResponseField>
+
+        <ResponseField name="message" type="string">
+          A human-readable description of the notification, suitable for display directly in the UI.
+        </ResponseField>
+
+        <ResponseField name="read" type="boolean">
+          `false` if the user has not yet acknowledged this notification.
+        </ResponseField>
+
+        <ResponseField name="createdAt" type="string">
+          ISO 8601 UTC timestamp of when the notification was created, e.g. `"2026-05-28T12:00:00.000Z"`.
+        </ResponseField>
+
+        <ResponseField name="relatedId" type="string">
+          Optional ID of the resource this notification relates to (e.g. a blog post ID). May be absent if the notification has no linked resource.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="total" type="number">
+      Total count of all notifications for this user across all pages.
+    </ResponseField>
+
+    <ResponseField name="page" type="number">
+      The current page number returned.
+    </ResponseField>
+
+    <ResponseField name="pageSize" type="number">
+      The number of items per page used for this response.
+    </ResponseField>
+
+    <ResponseField name="totalPages" type="number">
+      Total number of available pages given the current `pageSize`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hwz7c5rfnjn8t1v6g2h0i4cx",
+  "data": {
+    "items": [
+      {
+        "id": "notif_01hwz7c5rfnjn8t1v6g2h0i4cx",
+        "type": "BLOG_APPROVED",
+        "message": "Your blog post \"Getting Started with React\" has been approved and is now published.",
+        "read": false,
+        "createdAt": "2026-05-28T09:15:00.000Z",
+        "relatedId": "blog_01hwz2a1mbeki3o6p1b7c5d9er"
+      },
+      {
+        "id": "notif_01hwz6b4qzeim7s0u5f1g9h3bw",
+        "type": "ANNOUNCEMENT",
+        "message": "NACOS General Meeting scheduled for June 5th, 2026 at 4:00 PM.",
+        "read": true,
+        "createdAt": "2026-05-26T14:00:00.000Z"
+      }
+    ],
+    "total": 12,
+    "page": 1,
+    "pageSize": 20,
+    "totalPages": 1
+  }
+}
+```
+
+---
+
+## `POST /v1/me/notifications/read-all` — Mark All as Read
+
+Marks every unread notification for the authenticated user as read in a single operation. After this call, `unreadNotifications` on `GET /v1/me` will return `0`.
+
+### Authorization
+
+```
+Authorization: Bearer <nacos_jwt>
+```
+
+### Request Parameters
+
+No request body required.
+
+### Request Example
+
+```typescript
+const response = await fetch(
+  "https://api.nacos.oau.edu.ng/v1/me/notifications/read-all",
+  {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${nacosJwt}`,
+    },
+  }
+);
+
+if (response.status === 204) {
+  console.log("All notifications marked as read.");
+} else {
+  const result = await response.json();
+  console.error(`[${result.code}] ${result.message}`);
+}
+```
+
+### Response
+
+Returns **`204 No Content`** with an empty body on success. No JSON envelope is returned.
+
+---
+
+## `PATCH /v1/me/notifications/:id/read` — Mark One as Read
+
+Marks a single notification as read and returns the updated notification object.
+
+### Authorization
+
+```
+Authorization: Bearer <nacos_jwt>
+```
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The unique ID of the notification to mark as read.
+</ParamField>
+
+### Request Parameters
+
+No request body required.
+
+### Request Example
+
+```typescript
+const notificationId = "notif_01hwz7c5rfnjn8t1v6g2h0i4cx";
+
+const response = await fetch(
+  `https://api.nacos.oau.edu.ng/v1/me/notifications/${notificationId}/read`,
+  {
+    method: "PATCH",
+    headers: {
+      "Authorization": `Bearer ${nacosJwt}`,
+    },
+  }
+);
+
+const result = await response.json();
+
+if (!result.ok) {
+  console.error(`[${result.code}] ${result.message}`);
+} else {
+  console.log("Notification marked as read:", result.data);
+}
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  Always `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  Unique identifier for this request.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The updated notification object.
+
+  <Expandable title="data fields">
+    <ResponseField name="id" type="string">
+      Unique notification ID.
+    </ResponseField>
+
+    <ResponseField name="type" type="string">
+      Machine-readable notification type.
+    </ResponseField>
+
+    <ResponseField name="message" type="string">
+      Human-readable notification message.
+    </ResponseField>
+
+    <ResponseField name="read" type="boolean">
+      `true` after this operation.
+    </ResponseField>
+
+    <ResponseField name="createdAt" type="string">
+      ISO 8601 UTC timestamp when the notification was created.
+    </ResponseField>
+
+    <ResponseField name="relatedId" type="string">
+      Optional ID of the related resource.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hwz8d6sgokkbu2w7h3i1j5dy",
+  "data": {
+    "id": "notif_01hwz7c5rfnjn8t1v6g2h0i4cx",
+    "type": "BLOG_APPROVED",
+    "message": "Your blog post \"Getting Started with React\" has been approved and is now published.",
+    "read": true,
+    "createdAt": "2026-05-28T09:15:00.000Z",
+    "relatedId": "blog_01hwz2a1mbeki3o6p1b7c5d9er"
+  }
+}
+```
+
+### Error Cases (all three endpoints)
+
+| HTTP Status | `code`          | Description                                                                 |
+|-------------|-----------------|-----------------------------------------------------------------------------|
+| `401`       | `UNAUTHORIZED`  | Missing or invalid JWT.                                                     |
+| `404`       | `NOT_FOUND`     | The notification ID provided to `PATCH /:id/read` does not exist or does not belong to this user. |
+
+<Tip>
+  After calling `POST /read-all` or `PATCH /:id/read`, update the `unreadNotifications` badge in your UI optimistically — you can safely decrement the count locally without re-fetching `GET /v1/me`.
+</Tip>

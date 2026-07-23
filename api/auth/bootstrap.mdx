@@ -1,0 +1,123 @@
+---
+title: "Auth Bootstrap — Register a New NACOS Account"
+sidebarTitle: "Bootstrap"
+description: "Exchange an Auth0 access token for a new NACOS OAU account. Call this once after a user's first Auth0 sign-in to provision their NACOS identity."
+---
+
+When a user signs in through Auth0 for the very first time, no NACOS account exists for them yet. The bootstrap endpoint bridges that gap: you send their Auth0 access token together with a chosen display name, and the API creates the NACOS user record, then returns it. You only ever call this endpoint once per user — subsequent sign-ins use the standard `GET /v1/me` flow instead.
+
+## `POST /v1/auth/bootstrap`
+
+<Warning>
+  This endpoint is **rate-limited to 20 requests per minute per IP address**. Exceeding the limit returns `429 Too Many Requests`. Implement back-off logic in your client before calling this in a retry loop.
+</Warning>
+
+### Authorization
+
+Include the Auth0 JWT in the `Authorization` header as a Bearer token. This is the **only** endpoint where you use the raw Auth0 token — all other NACOS API routes accept the NACOS-issued JWT.
+
+```
+Authorization: Bearer <auth0_access_token>
+```
+
+### Request Body
+
+<ParamField body="displayName" type="string" required>
+  The name displayed on the user's public profile. Must be between **2 and 80 characters** inclusive. Whitespace-only strings are rejected.
+</ParamField>
+
+### Request Example
+
+```typescript
+const response = await fetch("https://api.nacos.oau.edu.ng/v1/auth/bootstrap", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    // Auth0 token obtained from your Auth0 SDK (e.g. auth0-react, auth0-spa-js)
+    "Authorization": `Bearer ${auth0AccessToken}`,
+  },
+  body: JSON.stringify({
+    displayName: "Adewale Okonkwo",
+  }),
+});
+
+const result = await response.json();
+
+if (!result.ok) {
+  console.error(`[${result.code}] ${result.message}`);
+} else {
+  // Store result.data for your session — this is your NACOS user object
+  console.log(result.data);
+}
+```
+
+### Response Fields
+
+A successful `200 OK` response wraps the new user object in the standard envelope.
+
+<ResponseField name="ok" type="boolean">
+  Always `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful when reporting issues to the NACOS engineering team.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The newly created NACOS user record.
+
+  <Expandable title="data fields">
+    <ResponseField name="id" type="string">
+      Unique NACOS user ID (UUID).
+    </ResponseField>
+
+    <ResponseField name="email" type="string">
+      Email address sourced from the Auth0 token. Must belong to an allowed domain (e.g. a valid OAU student or staff email).
+    </ResponseField>
+
+    <ResponseField name="role" type="string">
+      The user's permission level. Freshly bootstrapped accounts always start as `"STUDENT"`. Possible values: `STUDENT`, `ADMIN`, `SUPER_ADMIN`.
+    </ResponseField>
+
+    <ResponseField name="state" type="string">
+      Account verification state. New accounts start as `"UNVERIFIED"`. Possible values: `UNVERIFIED`, `VERIFIED`, `SUSPENDED`.
+    </ResponseField>
+
+    <ResponseField name="emailVerified" type="boolean">
+      Whether Auth0 has confirmed this email address. Mirrors the `email_verified` claim from the Auth0 token.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hwz3k9mxbfj4p7r2c8d6e0yt",
+  "data": {
+    "id": "usr_01hwz3k9mxbfj4p7r2c8d6e0yt",
+    "email": "adewale.okonkwo@students.oauife.edu.ng",
+    "role": "STUDENT",
+    "state": "UNVERIFIED",
+    "emailVerified": true
+  }
+}
+```
+
+### Error Cases
+
+| HTTP Status | `code`                | Description                                                                                     |
+|-------------|-----------------------|-------------------------------------------------------------------------------------------------|
+| `401`       | `UNAUTHORIZED`        | The `Authorization` header is missing, malformed, or the Auth0 token has expired or is invalid. |
+| `409`       | `CONFLICT`            | The email domain associated with this Auth0 account is not on the NACOS allow-list.             |
+| `422`       | `VALIDATION_ERROR`    | `displayName` failed validation — check the `details` field for the specific constraint violated. |
+| `429`       | `RATE_LIMITED`        | More than 20 requests were made from this IP in a 60-second window. Retry after the `Retry-After` header value. |
+
+<Note>
+  A `409 CONFLICT` on this endpoint means the user's email **domain** is not permitted, not that the account already exists. If you want to detect "already bootstrapped", check whether `GET /v1/me` returns a valid user before calling bootstrap — if it does, skip this call entirely.
+</Note>
+
+<Tip>
+  After a successful bootstrap the user's `state` is `UNVERIFIED`. Prompt them to complete their profile and verify their matric number via `POST /v1/me/verify-matric` to unlock full NACOS features.
+</Tip>

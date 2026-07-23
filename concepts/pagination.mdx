@@ -1,0 +1,164 @@
+---
+title: "Paginating API Results in the NACOS OAU API"
+sidebarTitle: "Pagination"
+description: "Learn how to paginate blog posts, events, and other collections with the NACOS OAU API using page and pageSize query parameters."
+---
+
+Collection endpoints in the NACOS OAU API — such as blog posts, events, and member lists — use classic page-number pagination. You tell the API which page you want and how many items per page, and it returns that slice of the data along with the total record count so your UI can calculate how many pages exist. There are no cursors or tokens to manage; the pattern is the same across every collection endpoint.
+
+## Query parameters
+
+<ParamField query="page" type="number" default="1">
+  The page number to fetch, starting at `1`. Requesting a page beyond the last page returns an empty `items` array (not an error).
+</ParamField>
+
+<ParamField query="pageSize" type="number" default="20">
+  The number of items per page. Minimum `1`, maximum `100`. If you omit this parameter you receive 20 items.
+</ParamField>
+
+## Paginated response shape
+
+A paginated response is wrapped in the standard [response envelope](/concepts/response-envelope). The `data` field contains four fields:
+
+<ResponseField name="items" type="T[]" required>
+  The array of records for the requested page. May be empty if the page is beyond the last page.
+</ResponseField>
+
+<ResponseField name="total" type="number" required>
+  The total number of records matching the query across **all** pages — not just the current page. Use this to compute page counts and to decide whether a "next page" button should be enabled.
+</ResponseField>
+
+<ResponseField name="page" type="number" required>
+  The page number that was returned, echoing back the `page` query parameter (or `1` if it was omitted).
+</ResponseField>
+
+<ResponseField name="pageSize" type="number" required>
+  The page size that was used, echoing back the `pageSize` query parameter (or `20` if it was omitted).
+</ResponseField>
+
+**Full example response:**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "items": [
+      { "id": "01J...", "title": "Welcome to NACOS OAU", "publishedAt": "2025-01-10T09:00:00Z" },
+      { "id": "01J...", "title": "Hackathon 2025 Recap", "publishedAt": "2025-01-08T14:30:00Z" }
+    ],
+    "total": 137,
+    "page": 1,
+    "pageSize": 20
+  },
+  "requestId": "01JBKZ4NVGPWQXT5Y8M3R6HVFE"
+}
+```
+
+## TypeScript type
+
+Define a generic `Paginated<T>` type once and reuse it for every collection endpoint:
+
+```typescript
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+```
+
+You can then type paginated responses with your existing `ApiSuccess` type:
+
+```typescript
+import type { ApiSuccess, Paginated } from "./api";
+
+type BlogListResponse = ApiSuccess<Paginated<BlogPost>>;
+```
+
+## Fetching a specific page
+
+The example below fetches page 2 of the blog list with 10 items per page:
+
+<CodeGroup>
+
+```typescript Fetch API
+const page = 2;
+const pageSize = 10;
+
+const res = await fetch(`/v1/blogs?page=${page}&pageSize=${pageSize}`);
+const body = await res.json();
+
+if (body.ok) {
+  const { items, total, page, pageSize } = body.data;
+  console.log(`Showing ${items.length} of ${total} posts (page ${page})`);
+}
+```
+
+```typescript nacosRequest utility
+import { nacosRequest } from "./api";
+import type { Paginated } from "./api";
+
+const { items, total } = await nacosRequest<Paginated<BlogPost>>(
+  `/v1/blogs?page=2&pageSize=10`,
+);
+
+const totalPages = Math.ceil(total / 10);
+console.log(`Page 2 of ${totalPages}`);
+```
+
+</CodeGroup>
+
+## Building pagination UI
+
+The `total` and `pageSize` fields give you everything you need to build both common pagination patterns:
+
+<CodeGroup>
+
+```typescript Numbered pagination
+function getTotalPages(total: number, pageSize: number): number {
+  return Math.ceil(total / pageSize);
+}
+
+// Determine whether page navigation buttons should be enabled
+function canGoNext(page: number, total: number, pageSize: number): boolean {
+  return page < getTotalPages(total, pageSize);
+}
+
+function canGoPrev(page: number): boolean {
+  return page > 1;
+}
+
+// Example: build an array of page numbers to render tabs
+function getPageNumbers(total: number, pageSize: number): number[] {
+  return Array.from({ length: getTotalPages(total, pageSize) }, (_, i) => i + 1);
+}
+```
+
+```typescript "Load more" button
+// Keep a local accumulator of items and increment the page on each press
+const [items, setItems] = useState<BlogPost[]>([]);
+const [page, setPage] = useState(1);
+const [total, setTotal] = useState(0);
+const PAGE_SIZE = 20;
+
+async function loadMore() {
+  const data = await nacosRequest<Paginated<BlogPost>>(
+    `/v1/blogs?page=${page}&pageSize=${PAGE_SIZE}`,
+  );
+  setItems((prev) => [...prev, ...data.items]);
+  setTotal(data.total);
+  setPage((prev) => prev + 1);
+}
+
+const hasMore = items.length < total;
+```
+
+</CodeGroup>
+
+<Tip>
+  Use numbered pagination when users need to jump to a specific page (e.g. a members directory). Use a "load more" or infinite-scroll approach when the reading flow should feel continuous (e.g. a blog feed or event listings). Both work equally well with this API — pick the one that fits your UI.
+</Tip>
+
+<Note>
+  Requesting a `page` beyond the last page never returns an error. You'll receive an empty `items` array with the correct `total`. Guard your "next page" button against this by checking `canGoNext` before making the request.
+</Note>

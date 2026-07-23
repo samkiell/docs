@@ -1,0 +1,201 @@
+---
+title: "Browse the NACOS OAU Newsletter Archive"
+sidebarTitle: "Newsletter"
+description: "Fetch and display the public NACOS OAU newsletter archive. List past issues with previews and render individual newsletter HTML content."
+---
+
+The newsletter endpoints give you read access to every issue NACOS OAU has sent to its mailing list. You can build a public archive page that lists past issues with subject lines and preview text, then lets visitors click through to read the full HTML content of any issue — all without requiring authentication.
+
+---
+
+## List newsletter issues
+
+`GET /v1/newsletter/issues` returns a paginated list of sent newsletter issues, ordered from most recent to oldest. Each item in the list includes just enough metadata to render a preview card — you don't receive the full HTML content until you request a specific issue.
+
+<CodeGroup>
+```ts TypeScript
+const response = await fetch("https://api.nacosoau.org/v1/newsletter/issues");
+const data = await response.json();
+
+console.log(data.items);    // array of issue summaries
+console.log(data.total);    // total number of issues
+console.log(data.page);     // current page number
+console.log(data.pageSize); // number of items per page
+```
+
+```ts TypeScript (with pagination)
+async function getNewsletterIssues(page = 1, pageSize = 10) {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+  });
+
+  const response = await fetch(
+    `https://api.nacosoau.org/v1/newsletter/issues?${params}`
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch newsletter issues: ${response.status}`);
+  }
+
+  return response.json();
+}
+```
+</CodeGroup>
+
+**Sample response**
+
+```json
+{
+  "items": [
+    {
+      "id": "issue_01jb2m4n9p",
+      "subject": "NACOS OAU Weekly — Hackathon Results & Upcoming Events",
+      "sentAt": "2025-03-14T10:00:00.000Z",
+      "previewText": "See who took home the prizes at last weekend's hackathon, and check out what's coming up in April."
+    },
+    {
+      "id": "issue_01jb1k3m8q",
+      "subject": "NACOS OAU Weekly — New Executive Team Announced",
+      "sentAt": "2025-02-28T10:00:00.000Z",
+      "previewText": "Meet the newly inaugurated 2024/2025 executive team and learn about their plans for the session."
+    }
+  ],
+  "total": 48,
+  "page": 1,
+  "pageSize": 10
+}
+```
+
+### Issue list fields
+
+<ResponseField name="items" type="array" required>
+  <Expandable title="Issue summary fields">
+    <ResponseField name="id" type="string">
+      Unique identifier for the newsletter issue. Use this to fetch the full issue content.
+    </ResponseField>
+    <ResponseField name="subject" type="string">
+      The email subject line. Use this as the card heading or page title for the issue.
+    </ResponseField>
+    <ResponseField name="sentAt" type="string">
+      ISO 8601 timestamp recording when the issue was sent. Format this for display (e.g. `"14 March 2025"`).
+    </ResponseField>
+    <ResponseField name="previewText" type="string">
+      A short summary of the issue's content, equivalent to the email preview text. Ideal for card excerpts and meta descriptions.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="total" type="number" required>
+  Total number of sent issues across all pages. Use this with `pageSize` to calculate the total number of pages.
+</ResponseField>
+
+<ResponseField name="page" type="number" required>
+  The current page number (1-indexed).
+</ResponseField>
+
+<ResponseField name="pageSize" type="number" required>
+  The number of items returned per page.
+</ResponseField>
+
+<Tip>
+  Use `previewText` as the excerpt on your archive listing cards — it's already written to summarise the issue concisely. Pair it with a formatted `sentAt` date and the `subject` as the card title for a clean, scannable archive layout.
+</Tip>
+
+---
+
+## Read a specific issue
+
+`GET /v1/newsletter/issues/:id` returns the full content of a single newsletter issue, including its complete rendered HTML. Use the `id` from the list response as the path parameter.
+
+<CodeGroup>
+```ts TypeScript
+const issueId = "issue_01jb2m4n9p";
+const response = await fetch(
+  `https://api.nacosoau.org/v1/newsletter/issues/${issueId}`
+);
+const issue = await response.json();
+
+console.log(issue.subject);     // email subject line
+console.log(issue.htmlContent); // full rendered HTML string
+```
+
+```ts TypeScript (dynamic route)
+async function getNewsletterIssue(issueId: string) {
+  const response = await fetch(
+    `https://api.nacosoau.org/v1/newsletter/issues/${issueId}`
+  );
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error(`Issue "${issueId}" not found`);
+    }
+    throw new Error(`Request failed: ${response.status}`);
+  }
+
+  return response.json();
+}
+```
+</CodeGroup>
+
+**Sample response**
+
+```json
+{
+  "id": "issue_01jb2m4n9p",
+  "subject": "NACOS OAU Weekly — Hackathon Results & Upcoming Events",
+  "sentAt": "2025-03-14T10:00:00.000Z",
+  "previewText": "See who took home the prizes at last weekend's hackathon, and check out what's coming up in April.",
+  "htmlContent": "<!DOCTYPE html><html><head>...</head><body><!-- full newsletter HTML --></body></html>"
+}
+```
+
+### Issue detail fields
+
+<ResponseField name="id" type="string" required>
+  Unique identifier for this newsletter issue.
+</ResponseField>
+
+<ResponseField name="subject" type="string" required>
+  The email subject line. Use this as the `<h1>` or `<title>` on the issue's detail page.
+</ResponseField>
+
+<ResponseField name="sentAt" type="string" required>
+  ISO 8601 timestamp for when the issue was sent.
+</ResponseField>
+
+<ResponseField name="previewText" type="string">
+  Short summary of the issue, suitable for meta descriptions and social sharing previews.
+</ResponseField>
+
+<ResponseField name="htmlContent" type="string" required>
+  The complete rendered HTML of the newsletter issue. This is the full email body as originally sent to subscribers.
+</ResponseField>
+
+<Tip>
+  There are two common ways to render `htmlContent` in a browser:
+
+  **Option 1 — iframe (recommended):** Write the HTML into a sandboxed iframe using `srcdoc`. This fully isolates the newsletter styles from your app's styles and prevents script execution.
+
+  ```tsx TypeScript (React)
+  <iframe
+    srcDoc={issue.htmlContent}
+    sandbox="allow-same-origin"
+    style={{ width: "100%", border: "none" }}
+    title={issue.subject}
+  />
+  ```
+
+  **Option 2 — dangerouslySetInnerHTML:** If you prefer inline rendering in React, sanitize the HTML first (e.g. with [DOMPurify](https://github.com/cure53/DOMPurify)) to strip any unsafe tags before rendering.
+
+  ```tsx TypeScript (React)
+  import DOMPurify from "dompurify";
+
+  const clean = DOMPurify.sanitize(issue.htmlContent);
+  return <div dangerouslySetInnerHTML={{ __html: clean }} />;
+  ```
+</Tip>
+
+<Note>
+  These endpoints only surface the public newsletter archive. To let users manage their own subscription — including signing up, changing preferences, or unsubscribing — see the [Email Preferences guide](/guides/email-preferences).
+</Note>

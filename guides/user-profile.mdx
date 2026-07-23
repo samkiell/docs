@@ -1,0 +1,366 @@
+---
+title: "Display and Update User Profiles in NACOS OAU"
+sidebarTitle: "User Profiles"
+description: "Fetch the current user's account and profile data, complete profile setup, and update display name, bio, academic details, and privacy settings."
+---
+
+The NACOS OAU API exposes a single `/v1/me` endpoint that returns everything your frontend needs about the currently authenticated user — their account state, profile details, email preferences, blue tick status, and unread notification count. From there, dedicated profile endpoints let you guide users through first-time setup and subsequent updates, including granular privacy controls.
+
+## Fetching the Current User
+
+Call `GET /v1/me` after every login (and on app load) to hydrate your local state. The response is a `MeView` object that acts as the single source of truth for the authenticated session.
+
+<CodeGroup>
+```ts Request
+const res = await fetch("https://api.nacsoau.com.ng/v1/me", {
+  headers: {
+    Authorization: `Bearer ${accessToken}`,
+  },
+});
+
+const me = await res.json();
+```
+
+```json Response
+{
+  "user": {
+    "id": "usr_01j9z3kx2p4q8r7t6y5w",
+    "email": "john.doe@student.oauife.edu.ng",
+    "role": "STUDENT",
+    "state": "VERIFIED",
+    "emailVerified": true
+  },
+  "profile": {
+    "displayName": "John Doe",
+    "matricNumber": "ENG/2020/001",
+    "level": 400,
+    "departmentId": "dept_computer_science",
+    "photoKey": "avatars/usr_01j9z3kx2p4q8r7t6y5w.jpg",
+    "bio": "Final year computer science student and open-source enthusiast.",
+    "socials": {
+      "twitter": "https://twitter.com/johndoe",
+      "github": "https://github.com/johndoe"
+    },
+    "hideMatric": false,
+    "hideEmail": false,
+    "hideLevel": false
+  },
+  "emailPreference": {
+    "announcements": true,
+    "newsletter": true,
+    "eventReminders": true,
+    "blogActivity": true,
+    "unsubscribedAll": false
+  },
+  "blueTick": true,
+  "unreadNotifications": 3
+}
+```
+</CodeGroup>
+
+## Understanding the MeView Fields
+
+<ResponseField name="user" type="object" required>
+  Core account data tied to the authenticated session.
+
+  <Expandable title="user fields">
+    <ResponseField name="user.id" type="string">
+      Unique identifier for the user account.
+    </ResponseField>
+    <ResponseField name="user.email" type="string">
+      The email address used to register and log in.
+    </ResponseField>
+    <ResponseField name="user.role" type="'STUDENT' | 'ADMIN' | 'SUPER_ADMIN'">
+      The user's permission level. Most members will be `STUDENT`.
+    </ResponseField>
+    <ResponseField name="user.state" type="'UNVERIFIED' | 'VERIFIED' | 'SUSPENDED'">
+      Account verification state. Only `VERIFIED` users can publish blog posts. See [Matric Verification](/guides/matric-verification) for how to transition from `UNVERIFIED` to `VERIFIED`.
+    </ResponseField>
+    <ResponseField name="user.emailVerified" type="boolean">
+      Whether the user has confirmed their email address. Users with `emailVerified: false` may have limited access to platform features.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="profile" type="object | null">
+  The user's public-facing profile. This is `null` until the user completes their profile for the first time via `POST /v1/me/profile`.
+
+  <Expandable title="profile fields">
+    <ResponseField name="profile.displayName" type="string">
+      The name shown across the platform.
+    </ResponseField>
+    <ResponseField name="profile.matricNumber" type="string | null">
+      The student's matric number. Required for matric verification. May be `null` if the user hasn't set it yet.
+    </ResponseField>
+    <ResponseField name="profile.level" type="number | null">
+      Academic year level: `100`, `200`, `300`, `400`, or `500`. `null` if not set.
+    </ResponseField>
+    <ResponseField name="profile.departmentId" type="string | null">
+      The ID of the user's department. Use your department listing endpoint to resolve this to a display name.
+    </ResponseField>
+    <ResponseField name="profile.photoKey" type="string | null">
+      Storage key for the user's avatar image. Resolve this against your CDN base URL to build a full image URL.
+    </ResponseField>
+    <ResponseField name="profile.bio" type="string | null">
+      Short biography displayed on the user's public profile.
+    </ResponseField>
+    <ResponseField name="profile.socials" type="Record<string, string>">
+      A free-form map of social platform names to URLs, e.g. `{ "github": "https://github.com/..." }`.
+    </ResponseField>
+    <ResponseField name="profile.hideMatric" type="boolean">
+      If `true`, the matric number is hidden from other users on the public profile.
+    </ResponseField>
+    <ResponseField name="profile.hideEmail" type="boolean">
+      If `true`, the email address is hidden from other users on the public profile.
+    </ResponseField>
+    <ResponseField name="profile.hideLevel" type="boolean">
+      If `true`, the academic level is hidden from other users on the public profile.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="emailPreference" type="object">
+  Controls which categories of email the user receives. See [Email Preferences](/guides/email-preferences) for the full guide.
+</ResponseField>
+
+<ResponseField name="blueTick" type="boolean">
+  `true` when the user has been verified via matric number matching. Render a blue verification badge next to the user's display name when this is `true`.
+</ResponseField>
+
+<ResponseField name="unreadNotifications" type="number">
+  The number of unread in-app notifications. Use this to render a badge on your notification bell icon. See [Notifications](/guides/notifications) for more.
+</ResponseField>
+
+---
+
+## Profile Completion Flow
+
+When a user logs in for the first time, `profile` will be `null`. You should route them to a profile setup screen before they can access the rest of the platform. Use `POST /v1/me/profile` to submit their initial profile.
+
+<Note>
+  You can only call `POST /v1/me/profile` once — for the initial creation. For all subsequent changes, use `PATCH /v1/me/profile`.
+</Note>
+
+<Steps>
+  <Step title="Check if profile is null">
+    After calling `GET /v1/me`, inspect the `profile` field. If it is `null`, redirect the user to your onboarding / profile-setup screen.
+
+    ```ts
+    const me = await fetchCurrentUser(accessToken);
+
+    if (me.profile === null) {
+      router.push("/onboarding/profile");
+    }
+    ```
+  </Step>
+
+  <Step title="Collect profile data">
+    Present a form that captures at minimum a `displayName`. All other fields are optional but recommended for a richer experience.
+  </Step>
+
+  <Step title="Submit with POST /v1/me/profile">
+    Send the collected data as a JSON body.
+
+    <CodeGroup>
+    ```ts Request
+    const res = await fetch("https://api.nacsoau.com.ng/v1/me/profile", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        displayName: "John Doe",
+        matricNumber: "ENG/2020/001",
+        level: 400,
+        departmentId: "dept_computer_science",
+        bio: "Final year CS student.",
+        socials: {
+          github: "https://github.com/johndoe",
+        },
+        hideMatric: false,
+        hideEmail: false,
+        hideLevel: false,
+      }),
+    });
+
+    const updatedMe = await res.json();
+    ```
+
+    ```json Response (200 OK)
+    {
+      "user": { "...": "..." },
+      "profile": {
+        "displayName": "John Doe",
+        "matricNumber": "ENG/2020/001",
+        "level": 400,
+        "departmentId": "dept_computer_science",
+        "photoKey": null,
+        "bio": "Final year CS student.",
+        "socials": { "github": "https://github.com/johndoe" },
+        "hideMatric": false,
+        "hideEmail": false,
+        "hideLevel": false
+      },
+      "blueTick": false,
+      "unreadNotifications": 0
+    }
+    ```
+    </CodeGroup>
+  </Step>
+</Steps>
+
+---
+
+## Updating Profile Fields
+
+Use `PATCH /v1/me/profile` to update one or more profile fields after the initial setup. You only need to include the fields you want to change — any field you omit stays unchanged.
+
+<CodeGroup>
+```ts Update display name and bio
+const res = await fetch("https://api.nacsoau.com.ng/v1/me/profile", {
+  method: "PATCH",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${accessToken}`,
+  },
+  body: JSON.stringify({
+    displayName: "Jonathan Doe",
+    bio: "Software engineer and open-source contributor.",
+  }),
+});
+```
+
+```ts Add a social link
+const res = await fetch("https://api.nacsoau.com.ng/v1/me/profile", {
+  method: "PATCH",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${accessToken}`,
+  },
+  body: JSON.stringify({
+    socials: {
+      twitter: "https://twitter.com/johndoe",
+      github: "https://github.com/johndoe",
+      linkedin: "https://linkedin.com/in/johndoe",
+    },
+  }),
+});
+```
+</CodeGroup>
+
+### Accepted Fields
+
+<ParamField body="displayName" type="string">
+  The user's display name shown across the platform.
+</ParamField>
+
+<ParamField body="matricNumber" type="string | null">
+  The student's matric number. Set this before attempting matric verification.
+</ParamField>
+
+<ParamField body="level" type="number | null">
+  Academic level. One of `100`, `200`, `300`, `400`, `500`.
+</ParamField>
+
+<ParamField body="departmentId" type="string | null">
+  Department identifier. Obtain valid IDs from your departments listing endpoint.
+</ParamField>
+
+<ParamField body="bio" type="string | null">
+  Short biography text for the user's public profile page.
+</ParamField>
+
+<ParamField body="socials" type="Record<string, string>">
+  Map of social platform names to full URLs. Replaces the entire existing socials map on update — include all existing entries you want to keep.
+</ParamField>
+
+<ParamField body="hideMatric" type="boolean">
+  Pass `true` to hide the matric number from other users on the public profile.
+</ParamField>
+
+<ParamField body="hideEmail" type="boolean">
+  Pass `true` to hide the email address from other users on the public profile.
+</ParamField>
+
+<ParamField body="hideLevel" type="boolean">
+  Pass `true` to hide the academic level from other users on the public profile.
+</ParamField>
+
+---
+
+## Privacy Settings
+
+The three privacy flags — `hideMatric`, `hideEmail`, and `hideLevel` — control what other platform members can see on a user's public profile. These do not affect what the user sees in their own `GET /v1/me` response; they only influence how other users' views are filtered by the API.
+
+<Tip>
+  Expose these as simple toggle switches in your settings UI. You can persist a change with a single `PATCH` call containing only the flag that changed:
+
+  ```ts
+  // User toggled "Hide matric number"
+  await fetch("https://api.nacsoau.com.ng/v1/me/profile", {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ hideMatric: true }),
+  });
+  ```
+</Tip>
+
+---
+
+## Blue Tick Verification Badge
+
+The `blueTick` field in `MeView` indicates that the user has successfully verified their student status by matching their matric number against the official NACOS roster. This is separate from `emailVerified` and from the `user.state` field — though all three relate to account standing.
+
+| `user.state` | `blueTick` | What it means |
+|---|---|---|
+| `UNVERIFIED` | `false` | Account created; matric not yet verified |
+| `VERIFIED` | `true` | Matric matched — full platform access |
+| `SUSPENDED` | `false` | Account suspended by an admin |
+
+Display a blue checkmark badge next to the user's display name whenever `blueTick` is `true`. Here is a minimal example in React:
+
+```tsx
+function UserDisplayName({ me }: { me: MeView }) {
+  return (
+    <span className="flex items-center gap-1">
+      {me.profile?.displayName}
+      {me.blueTick && (
+        <BlueTick aria-label="Verified NACOS member" />
+      )}
+    </span>
+  );
+}
+```
+
+<Note>
+  Only verified users can publish blog posts on the platform. If a user with `blueTick: false` tries to submit a post, show them a prompt to complete matric verification. See [Matric Verification](/guides/matric-verification).
+</Note>
+
+---
+
+## Requesting Account Deletion
+
+Users can initiate a soft-delete of their account by calling `POST /v1/me/deletion-request`. This does not immediately delete the account — it flags it for removal and may trigger a confirmation email or admin review depending on your platform's policy.
+
+<Warning>
+  This action is difficult to reverse. Present a confirmation dialog — ideally requiring the user to type their email address — before making this call.
+</Warning>
+
+```ts
+const res = await fetch("https://api.nacsoau.com.ng/v1/me/deletion-request", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${accessToken}`,
+  },
+});
+
+if (res.ok) {
+  // Log the user out and show a confirmation message
+  clearSession();
+  router.push("/goodbye");
+}
+```

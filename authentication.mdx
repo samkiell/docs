@@ -1,0 +1,301 @@
+---
+title: "Authenticate Requests to the NACOS OAU API"
+sidebarTitle: "Authentication"
+description: "The NACOS OAU API uses Auth0 JWTs. Learn how to obtain a token, bootstrap your user account, and pass the Authorization header on every request."
+---
+
+The NACOS OAU API delegates identity management to [Auth0](https://auth0.com). When a user logs in through your frontend, Auth0 issues a signed JWT access token. You attach that token to every API request in the `Authorization` header, and the API verifies it before granting access. This page explains every step of that flow in detail.
+
+## Getting an access token
+
+Configure an **Auth0 Single-Page Application** in your Auth0 dashboard and point it at the NACOS API audience. Once set up, use the `@auth0/auth0-spa-js` SDK to drive the login flow and retrieve a token:
+
+```typescript
+import { createAuth0Client, Auth0Client } from "@auth0/auth0-spa-js";
+
+let auth0Client: Auth0Client;
+
+async function initAuth0(): Promise<Auth0Client> {
+  auth0Client = await createAuth0Client({
+    domain: "your-tenant.auth0.com",   // e.g. "example.auth0.com"
+    clientId: "YOUR_AUTH0_CLIENT_ID",
+    authorizationParams: {
+      audience: "your-api-audience",   // must match the identifier set in Auth0
+      redirect_uri: window.location.origin,
+    },
+  });
+  return auth0Client;
+}
+
+// Start the login redirect
+async function login() {
+  const client = await initAuth0();
+  await client.loginWithRedirect();
+}
+
+// Call this on the page Auth0 redirects back to
+async function handleCallback(): Promise<string> {
+  const client = await initAuth0();
+  await client.handleRedirectCallback();
+
+  // getTokenSilently returns a cached token or silently refreshes it
+  return client.getTokenSilently();
+}
+```
+
+<Warning>
+  Never include your Auth0 **client secret** in frontend code. The browser-facing SPA flow only ever uses the `clientId`, which is safe to ship in client-side bundles. Your client secret belongs exclusively in server-side environments.
+</Warning>
+
+## Bootstrap your NACOS account
+
+Auth0 proves who the user is, but the NACOS API maintains its own user records. After a user's first Auth0 login, call `POST /v1/auth/bootstrap` to create (or retrieve) their NACOS account. You only need to do this **once per user** — typically immediately after the Auth0 callback resolves.
+
+### Request format
+
+| Detail | Value |
+|---|---|
+| Method | `POST` |
+| Path | `/v1/auth/bootstrap` |
+| Auth required | Yes — `Authorization: Bearer <auth0_access_token>` |
+| Rate limit | 20 requests / minute per IP |
+
+**Headers:**
+
+```http
+Authorization: Bearer <auth0_access_token>
+Content-Type: application/json
+```
+
+**Body:**
+
+```json
+{
+  "displayName": "Ada Lovelace"
+}
+```
+
+The `displayName` field must be between **2 and 80 characters**.
+
+### TypeScript example
+
+```typescript
+const BASE_URL = "https://api.nacos.oauife.edu.ng";
+
+async function bootstrapNacosAccount(
+  accessToken: string,
+  displayName: string
+) {
+  const response = await fetch(`${BASE_URL}/v1/auth/bootstrap`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ displayName }),
+  });
+
+  const envelope = await response.json();
+
+  if (!envelope.ok) {
+    throw new Error(
+      `Bootstrap error [${envelope.code}]: ${envelope.message} — requestId: ${envelope.requestId}`
+    );
+  }
+
+  return envelope.data; // Store this user object in your app state
+}
+```
+
+### Success response
+
+```json
+{
+  "ok": true,
+  "data": {
+    "id": "usr_01j9kz4q",
+    "email": "ada@example.com",
+    "displayName": "Ada Lovelace",
+    "role": "STUDENT",
+    "state": "UNVERIFIED",
+    "emailVerified": true
+  },
+  "requestId": "req_a1b2c3d4"
+}
+```
+
+The `role` field will be one of `STUDENT`, `ADMIN`, or `SUPER_ADMIN`. The `state` field will be one of `UNVERIFIED`, `VERIFIED`, or `SUSPENDED`.
+
+<Note>
+  The bootstrap endpoint is **idempotent**. Calling it again for an existing user returns their current NACOS profile rather than creating a duplicate. It is safe to call it every time a user logs in if you prefer not to cache the user object, but be mindful of the 20 requests/minute rate limit.
+</Note>
+
+## Passing the token on subsequent requests
+
+Every protected endpoint expects the same `Authorization: Bearer <token>` header. Rather than repeating the header boilerplate across your codebase, create a single `apiFetch` utility and use it everywhere:
+
+```typescript
+const BASE_URL = "https://api.nacos.oauife.edu.ng";
+
+/**
+ * A thin wrapper around fetch that automatically attaches the
+ * Authorization header and unwraps the NACOS response envelope.
+ */
+async function apiFetch<T>(
+  path: string,
+  accessToken: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const response = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await response.json();
+
+  if (!envelope.ok) {
+    const err = new Error(
+      `[${envelope.code}] ${envelope.message}`
+    ) as Error & { code: string; requestId: string };
+    err.code = envelope.code;
+    err.requestId = envelope.requestId;
+    throw err;
+  }
+
+  return envelope.data as T;
+}
+
+// Usage examples
+const profile = await apiFetch<UserProfile>("/v1/me", accessToken);
+
+const notifications = await apiFetch<Notification[]>(
+  "/v1/notifications",
+  accessToken
+);
+
+const newPost = await apiFetch<BlogPost>("/v1/blogs", accessToken, {
+  method: "POST",
+  body: JSON.stringify({ title: "Hello NACOS", content: "..." }),
+});
+```
+
+<Tip>
+  Keep `apiFetch` in a shared module (e.g. `lib/api.ts`) so every feature of your app goes through the same error-handling path. You can extend it later to add request logging, retry logic, or toast notifications on API errors.
+</Tip>
+
+## Token expiry and refresh
+
+Auth0 access tokens expire. When a token expires, the API returns a `401 UNAUTHORIZED` error. Use `getTokenSilently()` from the Auth0 SDK to get a valid token before each request — the SDK handles silent refresh automatically using its internal cache:
+
+```typescript
+import { Auth0Client } from "@auth0/auth0-spa-js";
+
+async function apiFetchWithRefresh<T>(
+  path: string,
+  auth0: Auth0Client,
+  options: RequestInit = {}
+): Promise<T> {
+  // Auth0 returns a cached token or silently fetches a new one
+  const accessToken = await auth0.getTokenSilently();
+  return apiFetch<T>(path, accessToken, options);
+}
+```
+
+<Note>
+  You do **not** need to call `/v1/auth/bootstrap` again after a token refresh. Bootstrap only provisions the NACOS user record on first login. Once it exists, a refreshed Auth0 token is all you need to continue making authenticated requests.
+</Note>
+
+## Unauthenticated vs authenticated endpoints
+
+### Public endpoints (no auth required)
+
+These routes are open to all requests — no `Authorization` header needed:
+
+| Endpoint | Description |
+|---|---|
+| `GET /v1/blogs` | List published blog posts |
+| `GET /v1/events/upcoming` | List upcoming events |
+| `GET /v1/events/past` | List past events |
+| `GET /v1/announcements` | List platform announcements |
+| `GET /v1/executives` | List current NACOS executives |
+| `GET /v1/departments` | List departments in the directory |
+| `GET /v1/newsletter/issues` | List published newsletter issues |
+
+### Protected endpoints (auth required)
+
+These routes require a valid `Authorization: Bearer <token>` header:
+
+| Endpoint | Description |
+|---|---|
+| `POST /v1/auth/bootstrap` | Create or retrieve a NACOS user account |
+| `GET /v1/me` | Get the signed-in user's profile |
+| `PATCH /v1/me` | Update the signed-in user's profile |
+| `GET /v1/notifications` | Fetch in-app notifications |
+| `GET /v1/me/email-preferences` | Get email notification preferences |
+| `PATCH /v1/me/email-preferences` | Update email notification preferences |
+| `POST /v1/blogs` | Create a blog post |
+| `POST /v1/events/:id/register` | Register for an event |
+| `POST /v1/blogs/:id/likes` | Like a blog post |
+| `POST /v1/blogs/:id/comments` | Comment on a blog post |
+
+## Auth errors
+
+When something goes wrong with authentication or authorisation, the API returns a standard error envelope:
+
+```json
+{
+  "ok": false,
+  "code": "UNAUTHORIZED",
+  "message": "No authorization token was found.",
+  "requestId": "req_x9y8z7w6"
+}
+```
+
+The three auth-related error codes you'll encounter are:
+
+### `401 UNAUTHORIZED`
+
+Your request is missing an `Authorization` header, the token is malformed, or the token has expired. Refresh the token with `auth0.getTokenSilently()` and retry.
+
+```json
+{
+  "ok": false,
+  "code": "UNAUTHORIZED",
+  "message": "Invalid or expired authorization token.",
+  "requestId": "req_x9y8z7w6"
+}
+```
+
+### `403 FORBIDDEN`
+
+Your token is valid, but your account's role does not have permission to perform the requested action. For example, a `STUDENT` attempting an admin-only operation will receive this error.
+
+```json
+{
+  "ok": false,
+  "code": "FORBIDDEN",
+  "message": "You do not have permission to perform this action.",
+  "requestId": "req_x9y8z7w6"
+}
+```
+
+### `429 RATE_LIMITED`
+
+You have exceeded the rate limit for the bootstrap endpoint (20 requests per minute per IP). Wait before retrying.
+
+```json
+{
+  "ok": false,
+  "code": "RATE_LIMITED",
+  "message": "Too many requests. Please try again later.",
+  "requestId": "req_x9y8z7w6"
+}
+```
+
+<Warning>
+  Always check the `ok` field before accessing `data`. If `ok` is `false`, reading `data` will return `undefined` and your app will silently break. Use the `code` field to determine the correct recovery action — for instance, redirect to login on `UNAUTHORIZED`, or show a permissions message on `FORBIDDEN`.
+</Warning>

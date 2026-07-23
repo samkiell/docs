@@ -1,0 +1,102 @@
+---
+title: "Unsubscribe from Emails | NACOS OAU API Reference"
+sidebarTitle: "Unsubscribe"
+description: "Process an email unsubscribe request using an HMAC-signed token embedded in outgoing email links. Returns 200 on success or 400 if the token is invalid."
+---
+
+The unsubscribe endpoint processes one-click email unsubscribe requests. Every outgoing NACOS OAU email contains a unique unsubscribe link whose URL includes an HMAC-signed token that identifies the subscriber. When a recipient clicks the link, the frontend passes that token to this endpoint to remove the subscriber from all future mailings. The endpoint is public and does not require authentication — the token itself is the credential.
+
+## `GET /v1/unsubscribe`
+
+**Authorization:** None — the HMAC-signed `token` query parameter acts as the credential.
+
+### Query Parameters
+
+<ParamField query="token" type="string" required>
+  An HMAC-signed string that encodes the subscriber's identity. This value is generated server-side and embedded in email links — it should never be constructed manually by frontend code. Tokens are single-use and may expire after a set period.
+</ParamField>
+
+### TypeScript Fetch Example
+
+```typescript
+// Typically called on page load when the user arrives via an email link:
+// e.g. https://www.nacosoau.org/unsubscribe?token=<signed_token>
+
+const params = new URLSearchParams(window.location.search);
+const token = params.get("token") ?? "";
+
+const res = await fetch(
+  `https://api.nacosoau.org/v1/unsubscribe?token=${encodeURIComponent(token)}`
+);
+
+if (res.ok) {
+  const { data } = await res.json();
+  // Show success message from data.message
+  console.log(data.message);
+} else {
+  // Handle 400 — invalid or expired token
+  const { error } = await res.json();
+  console.error(error.message);
+}
+```
+
+### Response Fields
+
+**Success (HTTP 200):**
+
+<ResponseField name="ok" type="boolean">
+  `true` when the unsubscribe succeeded.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="data">
+    <ResponseField name="message" type="string">
+      A human-readable confirmation message, e.g. `"You have been successfully unsubscribed."`. Safe to display directly in your UI.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Examples
+
+**Success (200):**
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKPM3FGQR7WVNE48S6TYD",
+  "data": {
+    "message": "You have been successfully unsubscribed from all NACOS OAU emails."
+  }
+}
+```
+
+**Error (400):**
+
+```json
+{
+  "ok": false,
+  "requestId": "req_01HZ9XKQM4HGTR8XWOF59T7UZE",
+  "error": {
+    "code": "BAD_REQUEST",
+    "message": "Invalid or expired unsubscribe token."
+  }
+}
+```
+
+### Error Responses
+
+| HTTP Status | Code | Description |
+|---|---|---|
+| `400 Bad Request` | `BAD_REQUEST` | The `token` is missing, malformed, has an invalid signature, or has expired. |
+
+<Warning>
+  Never expose the raw token value in your page HTML beyond what is required to call this endpoint. Once the unsubscribe request is complete, do not persist the token in `localStorage` or any client-side store.
+</Warning>
+
+<Note>
+  Calling this endpoint is idempotent from the user's perspective — if the subscriber was already unsubscribed, the endpoint still returns `200` with a success message. However, a token can only be used once; submitting the same token a second time will return `400`.
+</Note>

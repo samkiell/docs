@@ -1,0 +1,224 @@
+---
+title: "Access Department, Course, and Lecturer Data"
+sidebarTitle: "Departments"
+description: "Fetch the list of computing departments, drill into department details with courses by level and semester, and display lecturers from the NACOS OAU API."
+---
+
+The departments endpoints expose the academic structure of the computing faculty at OAU — every department, its offered courses, and the lecturers attached to it. No authentication is required for any of these endpoints, so you can safely call them from a public-facing frontend at build time or runtime.
+
+---
+
+## List all departments
+
+`GET /v1/departments` returns a flat array of every department. This is the right starting point for a departments overview or navigation page — you get just enough information to build a directory without the overhead of nested course and lecturer data.
+
+<CodeGroup>
+```ts TypeScript
+const response = await fetch("https://api.nacosoau.org/v1/departments");
+const departments = await response.json();
+
+console.log(departments);
+```
+
+```ts TypeScript (with error handling)
+async function getDepartments() {
+  const response = await fetch("https://api.nacosoau.org/v1/departments");
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch departments: ${response.status}`);
+  }
+
+  return response.json();
+}
+```
+</CodeGroup>
+
+**Sample response**
+
+```json
+[
+  {
+    "id": "dept_01j9m3k2p",
+    "name": "Computer Science",
+    "slug": "computer-science",
+    "description": "The Department of Computer Science at OAU offers a rigorous programme covering algorithms, systems, and software engineering."
+  },
+  {
+    "id": "dept_01j9m3l4q",
+    "name": "Computer Engineering",
+    "slug": "computer-engineering",
+    "description": "The Department of Computer Engineering bridges hardware design and software systems with a focus on embedded and networked systems."
+  },
+  {
+    "id": "dept_01j9m3n8r",
+    "name": "Management and Information Technology",
+    "slug": "management-information-technology",
+    "description": "MIT combines business management principles with information systems and enterprise technology."
+  }
+]
+```
+
+### Department list fields
+
+<ResponseField name="id" type="string" required>
+  Unique identifier for the department.
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Full human-readable department name, suitable for headings and labels.
+</ResponseField>
+
+<ResponseField name="slug" type="string" required>
+  URL-safe identifier (e.g. `"computer-science"`). Use this as a dynamic route segment when linking to a department's detail page.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  A short paragraph describing the department. Suitable for card excerpts or meta descriptions.
+</ResponseField>
+
+<Tip>
+  Use the `slug` field directly in your URL paths — for example, `/departments/computer-science`. When the user navigates to that route, read the slug from the URL and pass it straight to `GET /v1/departments/:slug`. This keeps your links clean and human-readable without needing to store or expose internal `id` values.
+</Tip>
+
+---
+
+## Get a department's detail, courses, and lecturers
+
+`GET /v1/departments/:slug` returns the full department record including its courses and lecturers. Call this endpoint on a department detail page, passing the slug from your URL parameter.
+
+<CodeGroup>
+```ts TypeScript
+const slug = "computer-science";
+const response = await fetch(`https://api.nacosoau.org/v1/departments/${slug}`);
+const department = await response.json();
+
+console.log(department.courses);   // array of course objects
+console.log(department.lecturers); // array of lecturer objects
+```
+
+```ts TypeScript (dynamic route)
+async function getDepartmentBySlug(slug: string) {
+  const response = await fetch(`https://api.nacosoau.org/v1/departments/${slug}`);
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error(`Department "${slug}" not found`);
+    }
+    throw new Error(`Request failed: ${response.status}`);
+  }
+
+  return response.json();
+}
+```
+</CodeGroup>
+
+**Sample response**
+
+```json
+{
+  "id": "dept_01j9m3k2p",
+  "name": "Computer Science",
+  "slug": "computer-science",
+  "description": "The Department of Computer Science at OAU offers a rigorous programme covering algorithms, systems, and software engineering.",
+  "courses": [
+    {
+      "id": "course_01j9m4a1b",
+      "code": "CSC 201",
+      "title": "Introduction to Computing",
+      "level": 200,
+      "semester": 1
+    },
+    {
+      "id": "course_01j9m4b2c",
+      "code": "CSC 301",
+      "title": "Data Structures and Algorithms",
+      "level": 300,
+      "semester": 1
+    },
+    {
+      "id": "course_01j9m4c3d",
+      "code": "CSC 402",
+      "title": "Operating Systems",
+      "level": 400,
+      "semester": 2
+    }
+  ],
+  "lecturers": [
+    {
+      "id": "lect_01j9m5x1y",
+      "name": "Dr. Adebayo Okonkwo",
+      "title": "Senior Lecturer",
+      "photoKey": "lecturers/adebayo-okonkwo.jpg"
+    },
+    {
+      "id": "lect_01j9m5z2w",
+      "name": "Prof. Funmi Adesanya",
+      "title": "Professor",
+      "photoKey": "lecturers/funmi-adesanya.jpg"
+    }
+  ]
+}
+```
+
+### Department detail fields
+
+<ResponseField name="id" type="string" required>
+  Unique identifier for the department.
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Full department name.
+</ResponseField>
+
+<ResponseField name="slug" type="string" required>
+  URL-safe identifier matching the path parameter you used to request this resource.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Descriptive overview of the department.
+</ResponseField>
+
+<ResponseField name="courses" type="array" required>
+  <Expandable title="Course fields">
+    <ResponseField name="id" type="string">
+      Unique course identifier.
+    </ResponseField>
+    <ResponseField name="code" type="string">
+      Official course code (e.g. `"CSC 301"`). Use this as the primary label in course listings.
+    </ResponseField>
+    <ResponseField name="title" type="string">
+      Full course title (e.g. `"Data Structures and Algorithms"`).
+    </ResponseField>
+    <ResponseField name="level" type="number">
+      Academic level as a number: `100`, `200`, `300`, `400`, or `500`. Use this to group courses into year groups.
+    </ResponseField>
+    <ResponseField name="semester" type="number">
+      Semester the course runs in: `1` (first semester) or `2` (second semester).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="lecturers" type="array" required>
+  <Expandable title="Lecturer fields">
+    <ResponseField name="id" type="string">
+      Unique lecturer identifier.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      The lecturer's full name, including any honorific (e.g. `"Dr. Adebayo Okonkwo"`).
+    </ResponseField>
+    <ResponseField name="title" type="string">
+      Academic title or rank (e.g. `"Senior Lecturer"`, `"Professor"`).
+    </ResponseField>
+    <ResponseField name="photoKey" type="string">
+      Storage key for the lecturer's photo. Resolve against your CDN base URL to produce a full image URL.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<Tip>
+  When displaying courses, group them by `level` and then by `semester` to match how students think about their timetable. A two-level grouping — year group tabs at the top, then a "Semester 1 / Semester 2" split within each tab — keeps large course lists scannable. You can compute these groupings entirely on the client from the flat `courses` array.
+</Tip>
+
+<Note>
+  The `photoKey` field on lecturers (and executives) is a storage key, not a complete URL. You need to prepend your CDN or media host base URL before using it as an `<img src>`. If no `photoKey` is provided, fall back to a placeholder avatar to keep your UI consistent.
+</Note>

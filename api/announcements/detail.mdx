@@ -1,0 +1,125 @@
+---
+title: "Get Announcement by ID | NACOS OAU API Reference"
+sidebarTitle: "Detail"
+description: "Retrieve a single announcement by its unique ID. Returns the full announcement object including title, content, pin status, publish time, and author."
+---
+
+The announcement detail endpoint returns one specific announcement identified by its `id`. This is the canonical way to deep-link into a single announcement, power a detail page, or pre-fetch announcement data server-side. The endpoint is public and does not require authentication.
+
+## `GET /v1/announcements/:id`
+
+**Authorization:** None — publicly accessible.
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The unique identifier of the announcement to retrieve. This is the `id` field returned by the [list](/api/announcements/list) or [pinned](/api/announcements/pinned) endpoints.
+</ParamField>
+
+### TypeScript Fetch Example
+
+```typescript
+const announcementId = "ann_01HZ9XKP3FGQR7WV";
+
+const res = await fetch(
+  `https://api.nacosoau.org/v1/announcements/${announcementId}`
+);
+const { ok, data, requestId } = await res.json();
+
+if (!ok) throw new Error(`Request failed [${requestId}]`);
+
+console.log(data.title, data.publishedAt);
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  `true` when the request succeeded.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The full announcement object.
+
+  <Expandable title="AnnouncementItem">
+    <ResponseField name="id" type="string">
+      Unique identifier for the announcement.
+    </ResponseField>
+
+    <ResponseField name="title" type="string">
+      Display title of the announcement.
+    </ResponseField>
+
+    <ResponseField name="content" type="string">
+      Full text body of the announcement.
+    </ResponseField>
+
+    <ResponseField name="pinned" type="boolean">
+      `true` if this announcement is currently pinned to the top of the feed.
+    </ResponseField>
+
+    <ResponseField name="publishedAt" type="string">
+      ISO 8601 UTC timestamp of when the announcement was published, e.g. `"2025-01-15T10:30:00.000Z"`.
+    </ResponseField>
+
+    <ResponseField name="author" type="object">
+      The NACOS member who published the announcement.
+
+      <Expandable title="author">
+        <ResponseField name="displayName" type="string">
+          The author's display name.
+        </ResponseField>
+
+        <ResponseField name="photoKey" type="string | null">
+          Storage key for the author's profile photo. Resolve to a full URL using your CDN base. `null` if no photo is set.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKPM3FGQR7WVNE48S6TYD",
+  "data": {
+    "id": "ann_01HZ9XKP3FGQR7WV",
+    "title": "Week 5 General Meeting — Venue Change",
+    "content": "Please note that the Week 5 general meeting has been moved to the CS Auditorium. Attendance is compulsory for all NACOS members.",
+    "pinned": true,
+    "publishedAt": "2025-01-15T10:30:00.000Z",
+    "author": {
+      "displayName": "Tolu Adeyemi",
+      "photoKey": "photos/executives/tolu-adeyemi.jpg"
+    }
+  }
+}
+```
+
+### Error Responses
+
+| HTTP Status | Code | Description |
+|---|---|---|
+| `404 Not Found` | `NOT_FOUND` | No announcement exists with the given `id`. |
+
+**404 example:**
+
+```json
+{
+  "ok": false,
+  "requestId": "req_01HZ9XKQM4HGTR8XWOF59T7UZE",
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "Announcement not found."
+  }
+}
+```
+
+<Warning>
+  Announcement IDs are opaque strings. Do not attempt to construct or infer IDs — always source them from the list or pinned endpoints.
+</Warning>

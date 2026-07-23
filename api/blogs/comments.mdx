@@ -1,0 +1,298 @@
+---
+title: "Blog Comments — NACOS OAU API Reference"
+sidebarTitle: "Comments"
+description: "Read paginated comments on a blog post publicly, or post a new comment as a verified authenticated user. Rate-limited to 5 comments per minute."
+---
+
+The **Blog Comments** endpoints let you fetch and create comments on a published blog post. Reading comments is open to everyone — no token needed. Posting a comment requires a valid session token belonging to a **verified** account. Comments are returned in chronological order (oldest first).
+
+---
+
+## `GET /v1/blogs/:id/comments`
+
+Retrieve a paginated list of comments for a blog post.
+
+**Authorization:** None required. This endpoint is publicly accessible.
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The unique identifier (`id`) of the blog post. Note: this endpoint uses the post's `id`, **not** its `slug`.
+</ParamField>
+
+### Query Parameters
+
+<ParamField query="page" type="number" default="1">
+  The page number to retrieve. Must be a positive integer.
+</ParamField>
+
+<ParamField query="pageSize" type="number" default="20">
+  Number of comments per page. Minimum `1`, maximum `100`.
+</ParamField>
+
+### TypeScript Fetch Example
+
+```typescript
+async function getComments(postId: string, page = 1, pageSize = 20) {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+  });
+
+  const response = await fetch(
+    `https://api.nacosoau.org/v1/blogs/${postId}/comments?${params}`
+  );
+  const result = await response.json();
+
+  if (!result.ok) {
+    throw new Error(`[${result.code}] ${result.message}`);
+  }
+
+  return result.data; // Paginated<Comment>
+}
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean" required>
+  `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string" required>
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  The paginated comment list.
+
+  <Expandable title="data">
+    <ResponseField name="items" type="Comment[]" required>
+      Array of comment objects for the current page.
+
+      <Expandable title="Comment">
+        <ResponseField name="id" type="string" required>
+          Unique identifier for the comment.
+        </ResponseField>
+
+        <ResponseField name="author" type="object" required>
+          The user who posted the comment.
+
+          <Expandable title="author">
+            <ResponseField name="userId" type="string" required>
+              Unique identifier of the commenter's account.
+            </ResponseField>
+
+            <ResponseField name="displayName" type="string" required>
+              The commenter's public display name.
+            </ResponseField>
+
+            <ResponseField name="photoKey" type="string | null" required>
+              Key or URL for the commenter's profile photo, or `null` if none is set.
+            </ResponseField>
+
+            <ResponseField name="blueTick" type="boolean" required>
+              `true` if the commenter has a verified badge.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+
+        <ResponseField name="content" type="string" required>
+          The plain-text body of the comment.
+        </ResponseField>
+
+        <ResponseField name="createdAt" type="string" required>
+          ISO 8601 UTC timestamp of when the comment was posted.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="total" type="number" required>
+      Total number of comments on this post across all pages.
+    </ResponseField>
+
+    <ResponseField name="page" type="number" required>
+      The current page number.
+    </ResponseField>
+
+    <ResponseField name="pageSize" type="number" required>
+      The number of items per page used for this response.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hy1b5x9mdo4s6t",
+  "data": {
+    "items": [
+      {
+        "id": "comment_01hy1a2b3cde4f",
+        "author": {
+          "userId": "user_01hx7c2b3cde4f",
+          "displayName": "Amara Okafor",
+          "photoKey": null,
+          "blueTick": false
+        },
+        "content": "This is exactly what I needed before my internship applications. Thank you!",
+        "createdAt": "2025-04-10T11:05:00Z"
+      },
+      {
+        "id": "comment_01hy1c3d4efg5h",
+        "author": {
+          "userId": "user_01hx8d3c4def5g",
+          "displayName": "Chidi Nwosu",
+          "photoKey": "avatars/user_01hx8d3c4def5g.jpg",
+          "blueTick": true
+        },
+        "content": "Great breakdown — the section on finding good first issues is spot on.",
+        "createdAt": "2025-04-10T13:42:00Z"
+      }
+    ],
+    "total": 12,
+    "page": 1,
+    "pageSize": 20
+  }
+}
+```
+
+---
+
+## `POST /v1/blogs/:id/comments`
+
+Post a new comment on a blog post.
+
+**Authorization:** Required — Bearer token in the `Authorization` header. The account must have a **VERIFIED** status.
+
+<Warning>
+  This endpoint is rate-limited to **5 comments per minute per user**. Exceeding this limit returns a `429 Too Many Requests` response. Implement client-side debouncing and disable the submit button after each successful submission.
+</Warning>
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The unique identifier (`id`) of the blog post to comment on.
+</ParamField>
+
+### Request Body
+
+<ParamField body="content" type="string" required>
+  The text content of the comment. Must be a non-empty string. Check with your backend team for maximum character limits.
+</ParamField>
+
+### TypeScript Fetch Example
+
+```typescript
+async function postComment(postId: string, content: string, token: string) {
+  const response = await fetch(
+    `https://api.nacosoau.org/v1/blogs/${postId}/comments`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ content }),
+    }
+  );
+
+  const result = await response.json();
+
+  if (!result.ok) {
+    throw new Error(`[${result.code}] ${result.message}`);
+  }
+
+  return result.data; // The newly created Comment
+}
+```
+
+### Response Fields
+
+On success, `data` contains the newly created comment object.
+
+<ResponseField name="ok" type="boolean" required>
+  `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string" required>
+  A unique identifier for this request.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  The created comment.
+
+  <Expandable title="data (Comment)">
+    <ResponseField name="id" type="string" required>
+      Unique identifier for the newly created comment.
+    </ResponseField>
+
+    <ResponseField name="author" type="object" required>
+      Author info derived from the authenticated user's profile.
+
+      <Expandable title="author">
+        <ResponseField name="userId" type="string" required>
+          Unique identifier of the commenter's account.
+        </ResponseField>
+
+        <ResponseField name="displayName" type="string" required>
+          The commenter's public display name.
+        </ResponseField>
+
+        <ResponseField name="photoKey" type="string | null" required>
+          Key or URL for the commenter's profile photo, or `null` if none is set.
+        </ResponseField>
+
+        <ResponseField name="blueTick" type="boolean" required>
+          `true` if the commenter has a verified badge.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="content" type="string" required>
+      The plain-text body of the comment as stored.
+    </ResponseField>
+
+    <ResponseField name="createdAt" type="string" required>
+      ISO 8601 UTC timestamp of when the comment was created.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hy2c6y0nep5t7u",
+  "data": {
+    "id": "comment_01hy2d4e5fgh6i",
+    "author": {
+      "userId": "user_01hx9e4d5efg6h",
+      "displayName": "Fatima Bello",
+      "photoKey": "avatars/user_01hx9e4d5efg6h.jpg",
+      "blueTick": false
+    },
+    "content": "Really helpful walkthrough — bookmarked for the next hackathon.",
+    "createdAt": "2025-04-11T08:17:00Z"
+  }
+}
+```
+
+---
+
+### Notable Error Cases
+
+| HTTP Status | `code`              | Cause                                                                                      |
+| ----------- | ------------------- | ------------------------------------------------------------------------------------------ |
+| `400`       | `VALIDATION_ERROR`  | `content` is missing or empty.                                                             |
+| `401`       | `UNAUTHORIZED`      | No Bearer token provided or the token is expired/invalid.                                  |
+| `403`       | `FORBIDDEN`         | The authenticated user's account is not yet verified.                                      |
+| `404`       | `NOT_FOUND`         | No published post exists with the given `id`.                                              |
+| `429`       | `RATE_LIMITED`      | The user has exceeded 5 comments per minute. The response includes a `Retry-After` header. |
+| `500`       | `INTERNAL_ERROR`    | Unexpected server error.                                                                   |
+
+<Note>
+  The `commentCount` field on the blog post object is eventually consistent and may take a few seconds to reflect a newly posted comment. Optimistically increment the counter in your UI rather than refetching immediately.
+</Note>

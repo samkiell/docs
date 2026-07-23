@@ -1,0 +1,144 @@
+---
+title: "List Announcements | NACOS OAU API Reference"
+sidebarTitle: "List"
+description: "Fetch a paginated list of all published announcements. Returns titles, content, pin status, publish timestamps, and author details for each entry."
+---
+
+The list announcements endpoint returns all published announcements in reverse-chronological order, paginated for efficient rendering. Each announcement includes full content, author metadata, and a flag indicating whether it is currently pinned. This endpoint is public and does not require authentication.
+
+## `GET /v1/announcements`
+
+**Authorization:** None — publicly accessible.
+
+### Query Parameters
+
+<ParamField query="page" type="number" default="1">
+  The page number to retrieve. Must be a positive integer. Defaults to `1`.
+</ParamField>
+
+<ParamField query="pageSize" type="number" default="20">
+  The number of announcements to return per page. Defaults to `20`.
+</ParamField>
+
+### TypeScript Fetch Example
+
+```typescript
+const res = await fetch(
+  "https://api.nacosoau.org/v1/announcements?page=1&pageSize=20"
+);
+const { ok, data, requestId } = await res.json();
+
+if (!ok) throw new Error(`Request failed [${requestId}]`);
+
+const { items, total, page, pageSize } = data;
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  `true` when the request succeeded.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The paginated response envelope.
+
+  <Expandable title="data">
+    <ResponseField name="items" type="AnnouncementItem[]">
+      Array of announcement objects for the requested page.
+
+      <Expandable title="AnnouncementItem">
+        <ResponseField name="id" type="string">
+          Unique identifier for the announcement.
+        </ResponseField>
+
+        <ResponseField name="title" type="string">
+          Display title of the announcement.
+        </ResponseField>
+
+        <ResponseField name="content" type="string">
+          Full text body of the announcement.
+        </ResponseField>
+
+        <ResponseField name="pinned" type="boolean">
+          `true` if this announcement is currently pinned to the top of the feed.
+        </ResponseField>
+
+        <ResponseField name="publishedAt" type="string">
+          ISO 8601 UTC timestamp of when the announcement was published, e.g. `"2025-01-15T10:30:00.000Z"`.
+        </ResponseField>
+
+        <ResponseField name="author" type="object">
+          The NACOS member who published the announcement.
+
+          <Expandable title="author">
+            <ResponseField name="displayName" type="string">
+              The author's display name.
+            </ResponseField>
+
+            <ResponseField name="photoKey" type="string | null">
+              Storage key for the author's profile photo. Resolve to a full URL using your CDN base. `null` if no photo is set.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="total" type="number">
+      Total number of announcements across all pages.
+    </ResponseField>
+
+    <ResponseField name="page" type="number">
+      The current page number returned.
+    </ResponseField>
+
+    <ResponseField name="pageSize" type="number">
+      The number of items per page used for this response.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKPM3FGQR7WVNE48S6TYD",
+  "data": {
+    "items": [
+      {
+        "id": "ann_01HZ9XKP3FGQR7WV",
+        "title": "Week 5 General Meeting — Venue Change",
+        "content": "Please note that the Week 5 general meeting has been moved to the CS Auditorium. Attendance is compulsory for all NACOS members.",
+        "pinned": true,
+        "publishedAt": "2025-01-15T10:30:00.000Z",
+        "author": {
+          "displayName": "Tolu Adeyemi",
+          "photoKey": "photos/executives/tolu-adeyemi.jpg"
+        }
+      },
+      {
+        "id": "ann_01HZ9XKQ7HRNST2A",
+        "title": "Hackathon Registration Now Open",
+        "content": "Registration for the 2025 NACOS Hackathon is now open. Visit the portal to register your team of 2–4 members before the deadline.",
+        "pinned": false,
+        "publishedAt": "2025-01-12T08:00:00.000Z",
+        "author": {
+          "displayName": "Seun Falade",
+          "photoKey": null
+        }
+      }
+    ],
+    "total": 47,
+    "page": 1,
+    "pageSize": 20
+  }
+}
+```
+
+<Tip>
+  To build an infinite-scroll or "load more" UI, compare `page * pageSize` against `total`. If less than `total`, increment `page` to fetch the next batch.
+</Tip>

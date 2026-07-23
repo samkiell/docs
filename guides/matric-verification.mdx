@@ -1,0 +1,197 @@
+---
+title: "Verify Student Matric Numbers with NACOS OAU API"
+sidebarTitle: "Matric Verification"
+description: "Let NACOS members self-verify their student status by matching their matric number against the official roster using POST /v1/me/verify-matric."
+---
+
+Matric verification is the process by which NACOS OAU members confirm their identity as current or former OAU students. When a user successfully verifies, their account state transitions from `UNVERIFIED` to `VERIFIED`, their `blueTick` flag is set to `true`, and they gain the ability to author and submit blog posts on the platform. Because the check runs entirely server-side against a pre-uploaded roster, no manual admin approval is needed — the user gets an immediate result.
+
+## How Verification Works
+
+The server holds a roster of valid matric numbers uploaded by a NACOS admin. When a user submits their matric number, the API checks it against that roster. If it matches, the user's state is promoted to `VERIFIED`. If it does not match — because the number is wrong, misspelled, or simply not on the current roster — the API returns an error and the user remains `UNVERIFIED`.
+
+<Steps>
+  <Step title="User sets their matric number">
+    Before verification is possible, the user must have a `matricNumber` saved on their profile. If `profile.matricNumber` is `null`, prompt them to update their profile first via `PATCH /v1/me/profile`.
+
+    ```ts
+    if (!me.profile?.matricNumber) {
+      // Prompt user to add their matric number before verifying
+      showAddMatricPrompt();
+    }
+    ```
+  </Step>
+
+  <Step title="User submits their matric number for verification">
+    Call `POST /v1/me/verify-matric` with the matric number in the request body. Even though the number is already on the profile, you must include it explicitly in this request as a confirmation step.
+  </Step>
+
+  <Step title="API checks against the roster">
+    The server compares the submitted matric number against the admin-uploaded student roster. The match is performed server-side — you do not need to fetch or expose the roster on the client.
+  </Step>
+
+  <Step title="State transitions to VERIFIED">
+    On a successful match, the API updates the user's state to `VERIFIED` and sets `blueTick: true`. Re-fetch `GET /v1/me` to reflect this change in your UI.
+  </Step>
+</Steps>
+
+---
+
+## The Verification Endpoint
+
+### Request
+
+<ParamField body="matricNumber" type="string" required>
+  The student matric number to verify against the official NACOS OAU roster. This must exactly match the format on the roster (e.g. `ENG/2020/001`).
+</ParamField>
+
+<CodeGroup>
+```ts Request
+const res = await fetch("https://api.nacsoau.com.ng/v1/me/verify-matric", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${accessToken}`,
+  },
+  body: JSON.stringify({
+    matricNumber: "ENG/2020/001",
+  }),
+});
+
+const data = await res.json();
+```
+
+```json Success Response (200 OK)
+{
+  "user": {
+    "id": "usr_01j9z3kx2p4q8r7t6y5w",
+    "email": "john.doe@student.oauife.edu.ng",
+    "role": "STUDENT",
+    "state": "VERIFIED",
+    "emailVerified": true
+  },
+  "profile": {
+    "displayName": "John Doe",
+    "matricNumber": "ENG/2020/001",
+    "level": 400,
+    "departmentId": "dept_computer_science",
+    "photoKey": null,
+    "bio": null,
+    "socials": {},
+    "hideMatric": false,
+    "hideEmail": false,
+    "hideLevel": false
+  },
+  "blueTick": true,
+  "unreadNotifications": 0
+}
+```
+</CodeGroup>
+
+---
+
+## Error Cases
+
+The API returns a non-2xx status code when verification cannot be completed. Handle these cases explicitly so users understand what to do next.
+
+<Tabs>
+  <Tab title="Matric Not Found">
+    **Status:** `404 Not Found`
+
+    The submitted matric number does not appear in the current roster. This could mean the number is incorrect, formatted differently from the roster, or the roster has not yet been updated to include it.
+
+    ```json
+    {
+      "error": "MATRIC_NOT_FOUND",
+      "message": "The matric number you provided was not found in the student roster."
+    }
+    ```
+
+    **What to show the user:** Ask them to double-check their matric number and try again. If the issue persists, they should contact a NACOS admin.
+  </Tab>
+
+  <Tab title="Already Verified">
+    **Status:** `409 Conflict`
+
+    The user's account is already in the `VERIFIED` state. There is nothing to do — simply re-fetch `GET /v1/me` and update your UI to reflect the current state.
+
+    ```json
+    {
+      "error": "ALREADY_VERIFIED",
+      "message": "Your account is already verified."
+    }
+    ```
+
+    **What to show the user:** A confirmation that they are already verified. Hide the verification prompt entirely for `VERIFIED` users.
+  </Tab>
+
+  <Tab title="Account Suspended">
+    **Status:** `403 Forbidden`
+
+    The user's account has been suspended and cannot complete verification. Suspended users must contact an admin to resolve their account status before any further actions are possible.
+
+    ```json
+    {
+      "error": "ACCOUNT_SUSPENDED",
+      "message": "Your account has been suspended. Please contact a NACOS admin."
+    }
+    ```
+
+    **What to show the user:** A message explaining the suspension and directing them to contact the relevant NACOS administrator.
+  </Tab>
+</Tabs>
+
+---
+
+## Displaying Verification State in Your UI
+
+The two fields you need are `user.state` and `blueTick`, both available from `GET /v1/me`. Use them together to drive your verification UI.
+
+```ts
+type VerificationStatus =
+  | "unverified"
+  | "verified"
+  | "suspended";
+
+function getVerificationStatus(me: MeView): VerificationStatus {
+  if (me.user.state === "SUSPENDED") return "suspended";
+  if (me.user.state === "VERIFIED" && me.blueTick) return "verified";
+  return "unverified";
+}
+```
+
+| `user.state` | `blueTick` | UI treatment |
+|---|---|---|
+| `UNVERIFIED` | `false` | Show verification banner or prompt |
+| `VERIFIED` | `true` | Show blue tick badge; hide verification prompt |
+| `SUSPENDED` | `false` | Show suspension notice; disable verification |
+
+### Rendering the Blue Tick Badge
+
+Once `blueTick` is `true`, render a visible verification badge next to the user's display name wherever it appears — profile pages, blog post bylines, comment sections, and so on.
+
+```tsx
+function AuthorBadge({ blueTick }: { blueTick: boolean }) {
+  if (!blueTick) return null;
+  return (
+    <span
+      title="Verified NACOS OAU student"
+      aria-label="Verified"
+      className="inline-flex items-center text-blue-500"
+    >
+      <CheckCircleIcon className="h-4 w-4" />
+    </span>
+  );
+}
+```
+
+<Tip>
+  Only show the verification prompt when `user.state === 'UNVERIFIED'` **and** `profile.matricNumber` is non-null. If `profile.matricNumber` is `null`, prompt the user to update their profile first — directing them straight to the verification flow when they haven't set a matric number yet will only cause a confusing `404` error.
+
+  ```ts
+  const shouldShowVerifyPrompt =
+    me.user.state === "UNVERIFIED" &&
+    me.profile?.matricNumber !== null &&
+    me.profile?.matricNumber !== undefined;
+  ```
+</Tip>

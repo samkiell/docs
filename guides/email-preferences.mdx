@@ -1,0 +1,277 @@
+---
+title: "Managing Email Notification Preferences in NACOS OAU"
+sidebarTitle: "Email Preferences"
+description: "Let users control which NACOS OAU emails they receive — announcements, newsletter, event reminders, and blog activity — via the preferences API."
+---
+
+NACOS OAU sends several categories of email to its members — from executive announcements and the newsletter to reminders about upcoming events and updates on blog post activity. The email preferences API lets users decide exactly which of these they want to receive, and provides a master unsubscribe switch for members who want to opt out of all emails at once. As a frontend developer, your job is to surface these controls as a clear, easy-to-use settings interface.
+
+## The Four Preference Toggles
+
+Each preference maps to a specific category of platform email. All four are independent boolean flags, and any combination can be active at once.
+
+| Field | What it controls |
+|---|---|
+| `announcements` | Emails about official NACOS executive announcements |
+| `newsletter` | The periodic NACOS OAU newsletter |
+| `eventReminders` | Reminders for upcoming NACOS events |
+| `blogActivity` | Notifications about the user's blog posts (approvals, rejections) |
+
+There is also a fifth field, `unsubscribedAll`, which acts as a global override — more on that below.
+
+---
+
+## Fetching Current Preferences
+
+Call `GET /v1/me/email-preferences` to retrieve the user's current settings. You'll typically do this when the user opens their notification or email settings page.
+
+<CodeGroup>
+```ts Request
+const res = await fetch(
+  "https://api.nacsoau.com.ng/v1/me/email-preferences",
+  {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  }
+);
+
+const prefs = await res.json();
+```
+
+```json Response (200 OK)
+{
+  "announcements": true,
+  "newsletter": true,
+  "eventReminders": true,
+  "blogActivity": true,
+  "unsubscribedAll": false
+}
+```
+</CodeGroup>
+
+<Note>
+  The `emailPreference` object is also included in the `MeView` response from `GET /v1/me`, so if you've already fetched session data, you can populate your preferences UI from there without making a separate request.
+</Note>
+
+---
+
+## Updating Preferences
+
+Call `PATCH /v1/me/email-preferences` with only the fields you want to change. Any field you omit is left exactly as-is on the server — this is a true partial update.
+
+<CodeGroup>
+```ts Disable newsletter only
+const res = await fetch(
+  "https://api.nacsoau.com.ng/v1/me/email-preferences",
+  {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      newsletter: false,
+    }),
+  }
+);
+
+const updatedPrefs = await res.json();
+```
+
+```ts Update multiple fields at once
+const res = await fetch(
+  "https://api.nacsoau.com.ng/v1/me/email-preferences",
+  {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      newsletter: false,
+      eventReminders: false,
+    }),
+  }
+);
+```
+
+```json Response (200 OK)
+{
+  "announcements": true,
+  "newsletter": false,
+  "eventReminders": false,
+  "blogActivity": true,
+  "unsubscribedAll": false
+}
+```
+</CodeGroup>
+
+### Request Body Fields
+
+<ParamField body="announcements" type="boolean">
+  Set to `false` to stop receiving NACOS executive announcement emails.
+</ParamField>
+
+<ParamField body="newsletter" type="boolean">
+  Set to `false` to unsubscribe from the NACOS OAU newsletter.
+</ParamField>
+
+<ParamField body="eventReminders" type="boolean">
+  Set to `false` to stop receiving event reminder emails.
+</ParamField>
+
+<ParamField body="blogActivity" type="boolean">
+  Set to `false` to stop receiving emails about blog post approvals and rejections.
+</ParamField>
+
+<ParamField body="unsubscribedAll" type="boolean">
+  Set to `true` to stop all NACOS emails regardless of individual preference values. Set back to `false` to resume delivery according to individual settings.
+</ParamField>
+
+---
+
+## The Global Unsubscribe
+
+Setting `unsubscribedAll: true` acts as a master off-switch — the user will receive no NACOS emails at all, even if all four individual preference flags remain `true`. This is useful for members who want a temporary or permanent break from all platform emails without losing their per-category settings.
+
+<Warning>
+  When `unsubscribedAll` is `true`, individual preference toggles have no effect on email delivery. Make this clear in your UI by disabling or visually dimming the individual toggles whenever `unsubscribedAll` is `true`. To restore email delivery, the user must set `unsubscribedAll` back to `false`.
+</Warning>
+
+```ts
+// Unsubscribe from everything
+await fetch("https://api.nacsoau.com.ng/v1/me/email-preferences", {
+  method: "PATCH",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${accessToken}`,
+  },
+  body: JSON.stringify({ unsubscribedAll: true }),
+});
+
+// Re-enable email delivery (individual preferences are preserved)
+await fetch("https://api.nacsoau.com.ng/v1/me/email-preferences", {
+  method: "PATCH",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${accessToken}`,
+  },
+  body: JSON.stringify({ unsubscribedAll: false }),
+});
+```
+
+---
+
+## One-Click Unsubscribe from Email Links
+
+Every email sent by NACOS OAU includes a one-click unsubscribe link. When a user clicks it, they are directed to a URL of the form:
+
+```
+GET /v1/unsubscribe?token=<hmac_token>
+```
+
+This endpoint is **public** — it requires no `Authorization` header. The `token` parameter is an HMAC-signed value generated server-side when the email is sent. It identifies the user and authorises the unsubscribe action without exposing their credentials or requiring a login.
+
+<Note>
+  You do not need to construct or handle this URL yourself. It is generated by the backend and embedded in outgoing emails. Your frontend only needs to know that clicking such a link sets `unsubscribedAll: true` for that user on the server side.
+</Note>
+
+If you maintain a post-unsubscribe landing page (e.g. `/unsubscribed`), you can configure your routing to handle redirects from this endpoint as needed.
+
+---
+
+## UI Pattern: Settings Page with Toggles
+
+Render a settings card with a toggle switch for each preference. Disable the individual toggles when `unsubscribedAll` is `true` to prevent a confusing state where switches appear on but no emails are sent.
+
+```tsx
+function EmailPreferencesForm({ prefs, onUpdate }: {
+  prefs: EmailPreference;
+  onUpdate: (patch: Partial<EmailPreference>) => Promise<void>;
+}) {
+  const disabled = prefs.unsubscribedAll;
+
+  return (
+    <div className="space-y-4">
+      {/* Global unsubscribe — always enabled */}
+      <Toggle
+        label="Unsubscribe from all emails"
+        checked={prefs.unsubscribedAll}
+        onChange={(val) => onUpdate({ unsubscribedAll: val })}
+      />
+
+      <hr />
+
+      {/* Individual preferences — disabled when unsubscribedAll is true */}
+      <Toggle
+        label="Announcements"
+        description="Official NACOS executive announcements"
+        checked={prefs.announcements}
+        disabled={disabled}
+        onChange={(val) => onUpdate({ announcements: val })}
+      />
+      <Toggle
+        label="Newsletter"
+        description="The periodic NACOS OAU newsletter"
+        checked={prefs.newsletter}
+        disabled={disabled}
+        onChange={(val) => onUpdate({ newsletter: val })}
+      />
+      <Toggle
+        label="Event reminders"
+        description="Reminders for upcoming NACOS events"
+        checked={prefs.eventReminders}
+        disabled={disabled}
+        onChange={(val) => onUpdate({ eventReminders: val })}
+      />
+      <Toggle
+        label="Blog activity"
+        description="Updates when your blog posts are approved or rejected"
+        checked={prefs.blogActivity}
+        disabled={disabled}
+        onChange={(val) => onUpdate({ blogActivity: val })}
+      />
+
+      {disabled && (
+        <p className="text-sm text-yellow-600">
+          You are unsubscribed from all NACOS emails. Re-enable the
+          toggle above to restore your individual preferences.
+        </p>
+      )}
+    </div>
+  );
+}
+```
+
+<Tip>
+  Persist each toggle change immediately with a `PATCH` call (optimistic UI) rather than requiring the user to click a "Save" button. This feels more responsive and eliminates the risk of the user navigating away before saving. If the request fails, roll back the local toggle state and show an error.
+
+  ```ts
+  async function handleToggleChange(
+    field: keyof EmailPreference,
+    value: boolean
+  ) {
+    // Optimistic update
+    setPrefs((prev) => ({ ...prev, [field]: value }));
+
+    const res = await fetch(
+      "https://api.nacsoau.com.ng/v1/me/email-preferences",
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ [field]: value }),
+      }
+    );
+
+    if (!res.ok) {
+      // Roll back on failure
+      setPrefs((prev) => ({ ...prev, [field]: !value }));
+      showErrorToast("Failed to update preference. Please try again.");
+    }
+  }
+  ```
+</Tip>

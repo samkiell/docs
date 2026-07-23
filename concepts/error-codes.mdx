@@ -1,0 +1,140 @@
+---
+title: "NACOS OAU API Error Codes and HTTP Status Mapping"
+sidebarTitle: "Error Codes"
+description: "Reference all NACOS OAU API error codes, their HTTP status codes, and how to handle each in your frontend application gracefully."
+---
+
+When a request fails, the NACOS OAU API always responds with the same error envelope — `ok: false`, a machine-readable `code` string, a human-readable `message`, and the omnipresent `requestId`. Your error-handling logic should always branch on `code`, not on the HTTP status code, because some codes carry extra context (like `VALIDATION` with field-level details) that a status number alone cannot convey.
+
+## Error code reference
+
+| Code | HTTP Status | When you'll see it |
+|---|---|---|
+| `INTERNAL` | 500 | An unexpected server-side error occurred. Not your fault — retry after a short delay and report the `requestId` if it persists. |
+| `BAD_REQUEST` | 400 | The request was structurally malformed (e.g. invalid JSON body, missing required header). |
+| `UNAUTHORIZED` | 401 | No valid session or bearer token was provided. Redirect the user to log in. |
+| `FORBIDDEN` | 403 | The user is authenticated but lacks permission to perform this action (e.g. a non-admin accessing an admin route). |
+| `MFA_REQUIRED` | — | The user's account requires a multi-factor authentication step before this action can proceed. Prompt the user for their MFA code. |
+| `NOT_FOUND` | 404 | The requested resource does not exist. |
+| `CONFLICT` | 409 | The request conflicts with existing data — for example, registering with an email address that is already in use. |
+| `RATE_LIMITED` | 429 | You have exceeded the rate limit for this route. Check the `Retry-After` header and back off. See [Rate Limits](/concepts/rate-limits). |
+| `VALIDATION` | 422 | One or more input fields failed schema validation. The `details` array contains per-field error messages. |
+| `PAYMENT_ERROR` | — | A payment operation failed (e.g. invalid card, insufficient funds). |
+
+## Validation errors
+
+`VALIDATION` errors include a `details` array in the response body. Each entry in the array identifies which field failed and why, using the field's path relative to the request body.
+
+```json
+{
+  "ok": false,
+  "code": "VALIDATION",
+  "message": "validation failed",
+  "requestId": "01JBKZ4NVGPWQXT5Y8M3R6HVFE",
+  "details": [
+    { "path": ["displayName"], "message": "String must contain at least 2 character(s)" },
+    { "path": ["email"], "message": "Invalid email" }
+  ]
+}
+```
+
+Use the `path` array to map server-side validation errors directly to form fields in your UI:
+
+```typescript
+interface ValidationDetail {
+  path: string[];
+  message: string;
+}
+
+function getFieldErrors(details: unknown): Record<string, string> {
+  if (!Array.isArray(details)) return {};
+
+  return (details as ValidationDetail[]).reduce<Record<string, string>>(
+    (acc, { path, message }) => {
+      const key = path.join(".");
+      acc[key] = message;
+      return acc;
+    },
+    {},
+  );
+}
+
+// Example usage with a form
+try {
+  await nacosRequest("/v1/auth/register", { method: "POST", body: JSON.stringify(formData) });
+} catch (err) {
+  if (err instanceof NacosApiError && err.code === "VALIDATION") {
+    const fieldErrors = getFieldErrors(err.details);
+    // fieldErrors["displayName"] → "String must contain at least 2 character(s)"
+    setFormErrors(fieldErrors);
+  }
+}
+```
+
+## Handling all error codes
+
+Use a `switch` on `body.code` to handle each error type specifically. Below is a complete example that covers all codes:
+
+```typescript
+import type { ApiError } from "./api";
+
+function handleApiError(error: ApiError): void {
+  switch (error.code) {
+    case "UNAUTHORIZED":
+      // Session expired or missing — send the user to the login page
+      redirectToLogin();
+      break;
+
+    case "FORBIDDEN":
+      // User is logged in but doesn't have the required role
+      showToast("You don't have permission to do that.");
+      break;
+
+    case "MFA_REQUIRED":
+      // Show the MFA challenge dialog before retrying the request
+      openMfaDialog();
+      break;
+
+    case "VALIDATION":
+      // Map field errors back to the form
+      setFormErrors(getFieldErrors(error.details));
+      break;
+
+    case "CONFLICT":
+      // Something already exists — surface a friendly duplicate warning
+      showToast("That email address is already registered. Try logging in instead.");
+      break;
+
+    case "NOT_FOUND":
+      // Navigate to a 404 page or show an inline empty state
+      showNotFound();
+      break;
+
+    case "RATE_LIMITED":
+      // Respect the Retry-After header — see the Rate Limits guide
+      showToast("Too many requests. Please wait a moment and try again.");
+      break;
+
+    case "PAYMENT_ERROR":
+      // Prompt the user to check their payment details
+      showToast("Payment failed. Please check your card details and try again.");
+      break;
+
+    case "INTERNAL":
+    case "BAD_REQUEST":
+    default:
+      // Unexpected error — log the requestId and show a generic message
+      console.error(`API error (requestId: ${error.requestId}):`, error.message);
+      showToast("Something went wrong. Please try again later.");
+      break;
+  }
+}
+```
+
+<Tip>
+  Always log or display the `requestId` when an unexpected error reaches the user. You can show it in a support dialog as a "reference code" — the API team can use it to find the exact request in server logs within seconds.
+</Tip>
+
+<Warning>
+  Never use the raw `message` string as user-facing copy. It is intended for developer logging only. Write your own UI strings keyed on `code` so that you control tone, language, and what information is safe to expose.
+</Warning>

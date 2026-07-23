@@ -1,0 +1,131 @@
+---
+title: "Verify Matric Number — Confirm NACOS Membership"
+sidebarTitle: "Verify Matric"
+description: "Submit a matriculation number for verification against the official OAU student roster. On success, the account state upgrades to VERIFIED and the blue tick is awarded."
+---
+
+Matric verification is the gateway to full NACOS membership. When a user submits their matriculation number, it is checked against the official OAU Computer Science student roster. A successful match upgrades the account's `state` from `UNVERIFIED` to `VERIFIED`, sets `blueTick` to `true`, and unlocks features that require verified membership — including blog post submission. Each matric number can only be verified to one account.
+
+## `POST /v1/me/verify-matric`
+
+<Warning>
+  Once a matric number is successfully verified on an account, it **cannot be re-verified on a different account**. If a user believes their matric number has been claimed in error, they must contact a NACOS administrator.
+</Warning>
+
+### Authorization
+
+```
+Authorization: Bearer <nacos_jwt>
+```
+
+### Request Body
+
+<ParamField body="matricNumber" type="string" required>
+  The student's OAU matriculation number exactly as it appears in the university registry (e.g. `"CSC/2021/001"`). Matching is case-insensitive but leading/trailing whitespace is not trimmed — send a clean value.
+</ParamField>
+
+### Request Example
+
+```typescript
+const response = await fetch("https://api.nacos.oau.edu.ng/v1/me/verify-matric", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "Authorization": `Bearer ${nacosJwt}`,
+  },
+  body: JSON.stringify({
+    matricNumber: "CSC/2021/001",
+  }),
+});
+
+const result = await response.json();
+
+if (!result.ok) {
+  if (result.code === "NOT_FOUND") {
+    // Matric number not in the NACOS roster
+    alert("Your matric number was not found in the student roster. Please check and try again.");
+  } else if (result.code === "CONFLICT") {
+    // Already verified, or matric in use by another account
+    alert("This matric number is already associated with a verified account.");
+  } else {
+    console.error(`[${result.code}] ${result.message}`);
+  }
+} else {
+  // Verification successful — user is now VERIFIED with a blue tick
+  console.log("Verified!", result.data);
+}
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  Always `true` on success.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  Unique identifier for this request.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The updated user object reflecting the newly verified state.
+
+  <Expandable title="data fields">
+    <ResponseField name="id" type="string">
+      The user's unique NACOS ID.
+    </ResponseField>
+
+    <ResponseField name="email" type="string">
+      The user's email address.
+    </ResponseField>
+
+    <ResponseField name="role" type="string">
+      The user's permission level. One of `STUDENT`, `ADMIN`, `SUPER_ADMIN`.
+    </ResponseField>
+
+    <ResponseField name="state" type="string">
+      After successful verification, this will be `"VERIFIED"`.
+    </ResponseField>
+
+    <ResponseField name="emailVerified" type="boolean">
+      Whether the email address has been verified through Auth0.
+    </ResponseField>
+
+    <ResponseField name="blueTick" type="boolean">
+      `true` after successful verification — indicates confirmed NACOS membership.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01hwz6b4qzeim7s0u5f1g9h3bw",
+  "data": {
+    "id": "usr_01hwz3k9mxbfj4p7r2c8d6e0yt",
+    "email": "adewale.okonkwo@students.oauife.edu.ng",
+    "role": "STUDENT",
+    "state": "VERIFIED",
+    "emailVerified": true,
+    "blueTick": true
+  }
+}
+```
+
+### Error Cases
+
+| HTTP Status | `code`             | Description                                                                                                                                           |
+|-------------|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `401`       | `UNAUTHORIZED`     | Missing or invalid JWT.                                                                                                                               |
+| `404`       | `NOT_FOUND`        | The submitted `matricNumber` does not appear in the official NACOS/OAU student roster. Double-check the number and resubmit.                          |
+| `409`       | `CONFLICT`         | Either this account is already verified, or the submitted matric number has already been claimed and verified by a different account.                 |
+| `422`       | `VALIDATION_ERROR` | The `matricNumber` field is missing or empty.                                                                                                         |
+
+<Note>
+  After successful verification, call `GET /v1/me` to refresh the full user state in your client — the `profile.matricNumber`, `user.state`, and `blueTick` fields will all reflect the update.
+</Note>
+
+<Tip>
+  Present the verification form with a clear example of the expected matric number format (`DEPT/YEAR/NUMBER`, e.g. `CSC/2021/001`). Formatting mismatches are the most common cause of `NOT_FOUND` errors.
+</Tip>

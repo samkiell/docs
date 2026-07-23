@@ -1,0 +1,340 @@
+---
+title: "List Executives & Tenures | NACOS OAU API Reference"
+sidebarTitle: "Executives"
+description: "Fetch the current executive set, all tenures with their executives, or executives for a specific tenure. All endpoints are public and require no authentication."
+---
+
+The executives endpoints expose the leadership structure of NACOS OAU across its past and present executive tenures. A **tenure** represents a session of office (e.g. `"2024/2025"`), and each tenure contains one or more executives with position titles, bios, social links, and optional photos. There are three related endpoints — for the active tenure, for the full history, and for a single tenure by ID — all covered on this page. All endpoints are public and do not require authentication.
+
+---
+
+## `GET /v1/executives/current`
+
+Returns the executives serving in the **currently active tenure**.
+
+**Authorization:** None — publicly accessible.
+
+### Query Parameters
+
+This endpoint accepts no query parameters.
+
+### TypeScript Fetch Example
+
+```typescript
+const res = await fetch("https://api.nacosoau.org/v1/executives/current");
+const { ok, data, requestId } = await res.json();
+
+if (!ok) throw new Error(`Request failed [${requestId}]`);
+
+// data is Executive[]
+const president = data.find((e) => e.position === "President");
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  `true` when the request succeeded.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="Executive[]">
+  Array of executives for the active tenure.
+
+  <Expandable title="Executive">
+    <ResponseField name="id" type="string">
+      Unique identifier for this executive record.
+    </ResponseField>
+
+    <ResponseField name="displayName" type="string">
+      The executive's full display name.
+    </ResponseField>
+
+    <ResponseField name="position" type="string">
+      Their role in the executive body, e.g. `"President"`, `"Secretary"`, `"PRO"`.
+    </ResponseField>
+
+    <ResponseField name="photoKey" type="string | null">
+      Storage key for the executive's profile photo. Resolve to a full URL using your CDN base. `null` if no photo is uploaded.
+    </ResponseField>
+
+    <ResponseField name="bio" type="string | null">
+      A short biography or personal statement. `null` if not provided.
+    </ResponseField>
+
+    <ResponseField name="socials" type="Record<string, string>">
+      A key/value map of social platform names to profile URLs. Keys are free-form strings (e.g. `"twitter"`, `"linkedin"`, `"github"`). May be an empty object `{}`.
+    </ResponseField>
+
+    <ResponseField name="tenure" type="object">
+      The tenure this executive belongs to.
+
+      <Expandable title="tenure">
+        <ResponseField name="id" type="string">
+          Unique identifier for the tenure.
+        </ResponseField>
+
+        <ResponseField name="session" type="string">
+          Human-readable academic session label, e.g. `"2024/2025"`.
+        </ResponseField>
+
+        <ResponseField name="startDate" type="string">
+          ISO 8601 UTC date when this tenure began.
+        </ResponseField>
+
+        <ResponseField name="endDate" type="string | null">
+          ISO 8601 UTC date when this tenure ended, or `null` if it is still ongoing.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKPM3FGQR7WVNE48S6TYD",
+  "data": [
+    {
+      "id": "exec_01HZ9XKP3FGQR7WV",
+      "displayName": "Amara Okonkwo",
+      "position": "President",
+      "photoKey": "photos/executives/amara-okonkwo.jpg",
+      "bio": "300-level Computer Science student passionate about open-source and community building.",
+      "socials": {
+        "twitter": "https://twitter.com/amara_dev",
+        "linkedin": "https://linkedin.com/in/amaraokonkwo"
+      },
+      "tenure": {
+        "id": "tenure_01HZ9XKP3FG",
+        "session": "2024/2025",
+        "startDate": "2024-10-01T00:00:00.000Z",
+        "endDate": null
+      }
+    },
+    {
+      "id": "exec_01HZ9XKQ7HRN",
+      "displayName": "Bola Fashola",
+      "position": "Secretary",
+      "photoKey": null,
+      "bio": null,
+      "socials": {},
+      "tenure": {
+        "id": "tenure_01HZ9XKP3FG",
+        "session": "2024/2025",
+        "startDate": "2024-10-01T00:00:00.000Z",
+        "endDate": null
+      }
+    }
+  ]
+}
+```
+
+---
+
+## `GET /v1/executives`
+
+Returns **all tenures** in the system, each populated with their executives. Use this to build an "Executive History" page.
+
+**Authorization:** None — publicly accessible.
+
+### Query Parameters
+
+This endpoint accepts no query parameters.
+
+### TypeScript Fetch Example
+
+```typescript
+const res = await fetch("https://api.nacosoau.org/v1/executives");
+const { ok, data, requestId } = await res.json();
+
+if (!ok) throw new Error(`Request failed [${requestId}]`);
+
+// data is an array of tenure objects, each containing executives
+for (const tenure of data) {
+  console.log(tenure.session, tenure.executives.length, "executives");
+}
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  `true` when the request succeeded.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  Array of all tenure objects, each embedding their executives.
+
+  <Expandable title="TenureWithExecutives">
+    <ResponseField name="id" type="string">
+      Unique identifier for the tenure.
+    </ResponseField>
+
+    <ResponseField name="session" type="string">
+      Human-readable academic session label, e.g. `"2023/2024"`.
+    </ResponseField>
+
+    <ResponseField name="startDate" type="string">
+      ISO 8601 UTC date when this tenure began.
+    </ResponseField>
+
+    <ResponseField name="endDate" type="string | null">
+      ISO 8601 UTC date when this tenure ended. `null` for the active tenure.
+    </ResponseField>
+
+    <ResponseField name="executives" type="Executive[]">
+      List of executives serving under this tenure. See the `Executive` shape described under `/v1/executives/current` above (the `tenure` sub-object is omitted here to avoid redundancy).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKQM4HGTR8XWOF59T7UZE",
+  "data": [
+    {
+      "id": "tenure_01HZ9XKP3FG",
+      "session": "2024/2025",
+      "startDate": "2024-10-01T00:00:00.000Z",
+      "endDate": null,
+      "executives": [
+        {
+          "id": "exec_01HZ9XKP3FGQR7WV",
+          "displayName": "Amara Okonkwo",
+          "position": "President",
+          "photoKey": "photos/executives/amara-okonkwo.jpg",
+          "bio": "300-level Computer Science student passionate about open-source.",
+          "socials": { "twitter": "https://twitter.com/amara_dev" }
+        }
+      ]
+    },
+    {
+      "id": "tenure_01HXZKM2BCD",
+      "session": "2023/2024",
+      "startDate": "2023-10-01T00:00:00.000Z",
+      "endDate": "2024-09-30T00:00:00.000Z",
+      "executives": [
+        {
+          "id": "exec_01HXZKM2BCDEF",
+          "displayName": "Chidi Nwosu",
+          "position": "President",
+          "photoKey": "photos/executives/chidi-nwosu.jpg",
+          "bio": null,
+          "socials": {}
+        }
+      ]
+    }
+  ]
+}
+```
+
+---
+
+## `GET /v1/executives/:tenureId`
+
+Returns executives for a **single tenure** identified by its `tenureId`. Useful for linking directly to a specific year's executives page.
+
+**Authorization:** None — publicly accessible.
+
+### Path Parameters
+
+<ParamField path="tenureId" type="string" required>
+  The unique identifier of the tenure to retrieve. Source these from the `id` field in `GET /v1/executives`.
+</ParamField>
+
+### TypeScript Fetch Example
+
+```typescript
+const tenureId = "tenure_01HZ9XKP3FG";
+
+const res = await fetch(
+  `https://api.nacosoau.org/v1/executives/${tenureId}`
+);
+const { ok, data, requestId } = await res.json();
+
+if (!ok) throw new Error(`Request failed [${requestId}]`);
+
+console.log(`Executives for ${data.session}:`, data.executives);
+```
+
+### Response Fields
+
+<ResponseField name="ok" type="boolean">
+  `true` when the request succeeded.
+</ResponseField>
+
+<ResponseField name="requestId" type="string">
+  A unique identifier for this request, useful for debugging and support.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  A single tenure object with its executives embedded.
+
+  <Expandable title="TenureWithExecutives">
+    <ResponseField name="id" type="string">
+      Unique identifier for the tenure.
+    </ResponseField>
+
+    <ResponseField name="session" type="string">
+      Human-readable academic session label.
+    </ResponseField>
+
+    <ResponseField name="startDate" type="string">
+      ISO 8601 UTC start date of the tenure.
+    </ResponseField>
+
+    <ResponseField name="endDate" type="string | null">
+      ISO 8601 UTC end date, or `null` if still active.
+    </ResponseField>
+
+    <ResponseField name="executives" type="Executive[]">
+      List of executives for this tenure. See the `Executive` shape described under `/v1/executives/current` above.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### JSON Response Example
+
+```json
+{
+  "ok": true,
+  "requestId": "req_01HZ9XKRN5JHUS9YVPF60U8VBF",
+  "data": {
+    "id": "tenure_01HXZKM2BCD",
+    "session": "2023/2024",
+    "startDate": "2023-10-01T00:00:00.000Z",
+    "endDate": "2024-09-30T00:00:00.000Z",
+    "executives": [
+      {
+        "id": "exec_01HXZKM2BCDEF",
+        "displayName": "Chidi Nwosu",
+        "position": "President",
+        "photoKey": "photos/executives/chidi-nwosu.jpg",
+        "bio": null,
+        "socials": {}
+      }
+    ]
+  }
+}
+```
+
+### Error Responses
+
+| HTTP Status | Code | Description |
+|---|---|---|
+| `404 Not Found` | `NOT_FOUND` | No tenure exists with the given `tenureId`. |
+
+<Tip>
+  To display the leadership history in reverse-chronological order on your UI, sort the array from `GET /v1/executives` by `startDate` descending before rendering.
+</Tip>
